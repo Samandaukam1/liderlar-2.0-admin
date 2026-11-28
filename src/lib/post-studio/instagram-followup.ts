@@ -55,7 +55,7 @@ async function recipientsOfPost(postId: string): Promise<number[]> {
   const { data: subscribers } = await db
     .from("telegram_post_subscribers")
     .select("chat_id")
-    .in("id", subscriberIds);
+    .in("id", subscriberIds).eq("is_active", true).eq("approval_status", "approved");
 
   return [...new Set((subscribers ?? []).map((s) => Number(s.chat_id)))].filter((id) =>
     Number.isSafeInteger(id) && id !== 0,

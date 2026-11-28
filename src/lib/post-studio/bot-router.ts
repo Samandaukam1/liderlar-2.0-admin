@@ -36,6 +36,7 @@ import type { BotPermission } from "@/lib/bot-access/catalog";
 import {
   deactivateSubscriber,
   upsertSubscriber,
+  isSubscriberApproved,
   type TelegramFrom,
 } from "./telegram.ts";
 import { parseTelegramCommand } from "./telegram-command.ts";
@@ -258,7 +259,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     const userId = update.inline_query.from?.id;
     const inlineAccess = userId ? await getChatAccess(userId) : { permissions: new Set<BotPermission>(), ownOnly: false };
     await handleVipInlineQuery(update.inline_query, {
-      allowed: inlineAccess.permissions.has("studio.vip"),
+      allowed: inlineAccess.permissions.has("studio.vip") && Boolean(userId && await isSubscriberApproved(userId)),
       ownerChatId: inlineAccess.ownOnly && userId ? userId : null,
     });
     return;
@@ -285,17 +286,20 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   console.log(`[telegram-webhook] command=${command || "(none)"} editorial=${editorial}`);
 
   if (command === "/start") {
+    let membership: "pending" | "approved" | "rejected";
     try {
-      await upsertSubscriber(from, chatId);
-      console.log("[telegram-webhook] subscriber upserted");
-    } catch (err) {
-      console.error(
-        "[telegram-webhook] subscriber upsert failed:",
-        err instanceof Error ? err.message : String(err),
-      );
+      membership = await upsertSubscriber(from, chatId);
+    } catch (error) {
+      console.error("[telegram-webhook] membership request failed", error);
+      await sendTelegramMessage(chatId, "So‘rovni yuborib bo‘lmadi. Birozdan keyin /start bilan qayta urinib ko‘ring.");
+      return;
+    }
+    if (membership === "rejected") return;
+    if (membership === "pending") {
+      await sendTelegramMessage(chatId, "So‘rovingiz yuborildi. Admin tasdiqlagandan keyin botga a’zo bo‘lasiz va postlarni qabul qilasiz.");
+      return;
     }
     await sendTelegramMessage(chatId, START_REPLY, { replyKeyboard: keyboard });
-    console.log("[telegram-webhook] sendMessage success command=/start");
     return;
   }
 
@@ -313,6 +317,8 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     console.log("[telegram-webhook] sendMessage success command=/stop");
     return;
   }
+
+  if (!await isSubscriberApproved(from.id)) return;
 
   // Each editorial action is reachable both as its keyboard button and as a
   // typed command, because a button press arrives as an ordinary message
@@ -613,6 +619,10 @@ async function handleCallbackQuery(
   query: NonNullable<TelegramUpdate["callback_query"]>,
 ): Promise<void> {
   const chatId = query.message?.chat?.id ?? null;
+  if (!query.from?.id || !await isSubscriberApproved(query.from.id)) {
+    await safeAnswerCallback(query.id, "Admin ruxsati kerak");
+    return;
+  }
 
   const vipAction = parseVipCallback(query.data);
   if (vipAction) {

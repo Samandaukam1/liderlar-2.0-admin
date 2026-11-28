@@ -617,8 +617,10 @@ test("the /start and /stop flow replies in Uzbek and toggles is_active", () => {
   );
   assert.ok(router.includes("/start — postlarni olish"), "help reply");
 
-  // /start re-activates, /stop deactivates and stamps stopped_at.
-  assert.match(telegram, /is_active: true,\s*\n\s*started_at:/);
+  // /start requests membership; only an already approved member can resume.
+  assert.match(telegram, /db\.rpc\("request_post_bot_membership"/);
+  const membershipSql = fs.readFileSync("supabase/migrations/20261128220000_post_bot_membership.sql", "utf8");
+  assert.match(membershipSql, /is_active = \(member\.approval_status = 'approved'\)/);
   assert.match(telegram, /is_active: false, stopped_at: new Date\(\)\.toISOString\(\)/);
 });
 

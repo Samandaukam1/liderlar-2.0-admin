@@ -93,7 +93,7 @@ export async function getTelegramSettings(): Promise<TelegramSettings> {
  * ------------------------------------------------------------------ */
 
 /**
- * Guarantees a subscriber row for every configured recipient.
+ * Records configured recipients without granting membership.
  *
  * Deliveries are recorded against `telegram_post_subscribers`, and that row is
  * what the "sent once" unique index keys on. A configured chat with no row
@@ -116,10 +116,11 @@ export async function ensureDeliverySubscribers(chatIds: number[]): Promise<void
     missing.map((id) => ({
       telegram_user_id: id,
       chat_id: id,
-      is_active: true,
+      is_active: false,
+      approval_status: "pending",
       first_name: "Tahririyat",
     })),
-    { onConflict: "telegram_user_id" },
+    { onConflict: "telegram_user_id", ignoreDuplicates: true },
   );
   if (error) {
     console.error("[telegram] delivery subscriber seed failed", error.message);
@@ -138,36 +139,24 @@ export interface TelegramFrom {
   language_code?: string;
 }
 
-/**
- * Idempotent subscribe. `telegram_user_id` is unique, so a second /start
- * updates the existing row (and re-activates it) instead of inserting a
- * duplicate.
- */
-export async function upsertSubscriber(from: TelegramFrom, chatId: number): Promise<void> {
+/** /start may request membership or resume an approved subscription. */
+export async function upsertSubscriber(from: TelegramFrom, chatId: number): Promise<"pending" | "approved" | "rejected"> {
   const db = createSupabaseAdminClient();
-  const { error } = await db.from("telegram_post_subscribers").upsert(
-    {
-      telegram_user_id: from.id,
-      chat_id: chatId,
-      username: from.username ?? null,
-      first_name: from.first_name ?? null,
-      last_name: from.last_name ?? null,
-      language_code: from.language_code ?? null,
-      is_active: true,
-      started_at: new Date().toISOString(),
-      stopped_at: null,
-    },
-    { onConflict: "telegram_user_id" },
-  );
-  if (error) {
-    // code/details/hint are what distinguish "table missing" (unapplied
-    // migration) from a constraint problem; the message alone is not enough.
-    console.error(
-      "[telegram-webhook] upsert error",
-      JSON.stringify({ code: error.code, message: error.message, details: error.details, hint: error.hint }),
-    );
-    throw new Error(`Obunachini saqlab bo‘lmadi: ${error.message}`);
-  }
+  const { data, error } = await db.rpc("request_post_bot_membership", {
+    p_user_id: from.id, p_chat_id: chatId, p_username: from.username ?? null,
+    p_first_name: from.first_name ?? null, p_last_name: from.last_name ?? null,
+    p_language_code: from.language_code ?? null,
+  });
+  if (error) throw new Error(`Obunachini saqlab bo‘lmadi: ${error.message}`);
+  if (data !== "pending" && data !== "approved" && data !== "rejected") throw new Error("A’zolik holati noma’lum");
+  return data;
+}
+
+export async function isSubscriberApproved(userId: number): Promise<boolean> {
+  const { data, error } = await createSupabaseAdminClient().from("telegram_post_subscribers")
+    .select("id").eq("telegram_user_id", userId).eq("approval_status", "approved").maybeSingle();
+  if (error) throw new Error("Bot a’zoligini tekshirib bo‘lmadi");
+  return Boolean(data);
 }
 
 export async function deactivateSubscriber(telegramUserId: number): Promise<void> {
@@ -200,7 +189,7 @@ export async function getSubscriberStats(): Promise<SubscriberStats> {
     db
       .from("telegram_post_subscribers")
       .select("id", { count: "exact", head: true })
-      .eq("is_active", true),
+      .eq("is_active", true).eq("approval_status", "approved"),
     db
       .from("telegram_post_subscribers")
       .select("last_sent_at")
@@ -332,15 +321,14 @@ export async function deliverPostToSubscribers(
     console.error("[telegram] reklama qo'shilmadi, post reklamasiz ketadi:", err instanceof Error ? err.message : err);
   }
 
-  // A restricted run seeds its recipients first, so a configured editor who
-  // never pressed /start still gets the post — and still gets a delivery row,
-  // which is what makes the "sent once" guarantee hold for them too.
+  // Configured recipients still require membership approval. Seeding a pending
+  // row lets admins review them without bypassing the approval gate.
   if (options.chatIds?.length) await ensureDeliverySubscribers(options.chatIds);
 
   let subscriberQuery = db
     .from("telegram_post_subscribers")
     .select("id, chat_id, telegram_user_id")
-    .eq("is_active", true);
+    .eq("is_active", true).eq("approval_status", "approved");
   if (options.chatIds?.length) {
     subscriberQuery = subscriberQuery.in("chat_id", options.chatIds);
   }
@@ -401,6 +389,11 @@ export async function deliverPostToSubscribers(
       await sleep(SEND_INTERVAL_MS - sinceLast);
     }
 
+    // Approval may have been revoked while earlier recipients were being sent.
+    const { data: currentMember, error: membershipError } = await db.from("telegram_post_subscribers")
+      .select("id").eq("id", id).eq("is_active", true).eq("approval_status", "approved").maybeSingle();
+    if (membershipError) throw new Error("Post oluvchining ruxsatini tekshirib bo‘lmadi");
+    if (!currentMember) continue;
     result.attempted += 1;
     try {
       const sent = await sendWithRetry(subscriber.chat_id as number, uploaded ?? photo, caption);

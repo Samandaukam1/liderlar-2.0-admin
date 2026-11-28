@@ -55,6 +55,8 @@ export default async function BotAccessPage() {
         </p>
       ) : null}
 
+      <div className="mb-5"><Link href="/botlar/foydalanuvchilar" className="inline-flex min-h-10 items-center rounded-[14px] border border-brand/30 bg-brand/10 px-4 text-sm font-bold text-brand hover:bg-brand/15">Bot foydalanuvchilarini boshqarish →</Link></div>
+
       <BotAccessManager rows={rows} studioUsername={settings?.username ?? null} />
 
       <section className="mt-8 grid gap-4 md:grid-cols-2">
