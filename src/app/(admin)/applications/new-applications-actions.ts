@@ -41,7 +41,7 @@ const signedReceiptSchema = receiptSchema.extend({ signature: z.hex().length(64)
 
 type Cursor = z.infer<typeof cursorSchema>;
 type ExportReceipt = z.infer<typeof receiptSchema>;
-type ExportRow = Pick<Application, "id" | "full_name" | "telegram" | "phone" | "created_at" | "updated_at">;
+type ExportRow = Pick<Application, "id" | "full_name" | "telegram" | "phone" | "created_at" | "updated_at" | "promo_code">;
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
 
 /** Bitta so‘rovda eksport chegarasi va shu sananing hisoblagichlarini oladi. */
@@ -84,7 +84,7 @@ export async function prepareNewApplicationsExport(startAt?: string, hiddenPromo
     const rows: ExportRow[] = [];
     while (true) {
       let query = admin.from("applications")
-        .select("id, full_name, telegram, phone, created_at, updated_at")
+        .select("id, full_name, telegram, phone, promo_code, created_at, updated_at")
         .eq("status", "new")
         .lte("created_at", until)
         .order("created_at")
@@ -121,6 +121,9 @@ export async function prepareNewApplicationsExport(startAt?: string, hiddenPromo
       status: "ready",
       filename: `yangi-arizalar-${receipt.date}.txt`,
       text,
+      textWithPromo: formatNewApplications(rows, {
+        usernameCount: context.username_count, phoneCount: context.phone_count,
+      }, true).text,
       count: rows.length,
       receipt: { ...receipt, signature: signReceipt(receipt, ctx.userId).toString("hex") },
     } as const;

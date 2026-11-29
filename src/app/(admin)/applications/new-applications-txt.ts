@@ -2,6 +2,7 @@ type Contact = {
   full_name: string;
   phone: string | null;
   telegram: string | null;
+  promo_code?: string | null;
 };
 
 function phoneNumber(value: string | null): string | null {
@@ -20,20 +21,21 @@ export function telegramUsername(value: string | null): string | null {
 type ExportCounts = { usernameCount: number; phoneCount: number };
 
 /** Kelish tartibidagi arizalarni ikkita ro‘yxatga ajratib, har birining sanog‘ini davom ettiradi. */
-export function formatNewApplications(rows: Contact[], previous: ExportCounts) {
+export function formatNewApplications(rows: Contact[], previous: ExportCounts, showPromoCode = false) {
   const usernames: string[] = [];
   const phoneContacts: string[] = [];
 
   for (const row of rows) {
     const username = telegramUsername(row.telegram);
+    const promo = showPromoCode ? ` — Promo kod: ${(row.promo_code ?? "").trim().replace(/\s+/g, " ") || "yo‘q"}` : "";
     if (username) {
-      usernames.push(`${previous.usernameCount + usernames.length + 1}. ${username}`);
+      usernames.push(`${previous.usernameCount + usernames.length + 1}. ${username}${promo}`);
       continue;
     }
 
     const name = row.full_name.trim().replace(/\s+/g, " ");
     const phone = phoneNumber(row.phone) ?? phoneNumber(row.telegram) ?? "telefon ko‘rsatilmagan";
-    phoneContacts.push(`${previous.phoneCount + phoneContacts.length + 1}. ${name} — ${phone}`);
+    phoneContacts.push(`${previous.phoneCount + phoneContacts.length + 1}. ${name} — ${phone}${promo}`);
   }
 
   return {
