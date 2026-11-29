@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   }
 
   const fileName = String(body.fileName ?? name).slice(0, 200);
-  await admin.from("candidate_media").insert({
+  const { error: mediaError } = await admin.from("candidate_media").insert({
     bucket,
     path,
     file_name: fileName,
@@ -81,6 +81,7 @@ export async function POST(request: Request) {
     kind: bucket,
     uploaded_by: ctx.userId,
   });
+  if (mediaError) return NextResponse.json({ error: "Fayl yuklandi, ammo media kutubxonasiga saqlanmadi. Qayta urinib ko‘ring." }, { status: 500 });
   refreshPublicProfiles([body.candidateId ? String(body.candidateId) : null]);
 
   await logAudit({

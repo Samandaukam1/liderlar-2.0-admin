@@ -11,6 +11,8 @@ import type { Application } from "@/lib/types";
 import { formatNewApplications, telegramUsername } from "./new-applications-txt";
 import { hiddenPromoCondition, parseHiddenPromoCodes } from "./promo-hide-utils";
 
+import { normalizedReportPhone, phoneDuplicateTotals } from "./phone-duplicates";
+
 const PAGE_SIZE = 500;
 const EXPORT_REVIEW_REASON = "Yangi arizalar eksporti";
 const timestamp = z.iso.datetime({ offset: true });
@@ -208,12 +210,14 @@ export async function getDailyApplicationsReport() {
 
     let total = 0;
     let withUsername = 0;
+    const phoneCounts = new Map<string, number>();
+    const phoneApplications = new Map<string, { id: string; name: string; createdAt: string; status: string }[]>();
     let cursor: Cursor = start;
     const throughEnd = `created_at.lt.${end.created_at},and(created_at.eq.${end.created_at},id.lte.${end.id})`;
 
     while (true) {
       const { data, error } = await admin.from("applications")
-        .select("id, created_at, telegram")
+        .select("id, created_at, telegram, phone, full_name, status")
         .gte("created_at", cursor.created_at)
         .lte("created_at", end.created_at)
         .or(`and(or(${following(cursor)}),or(${throughEnd}))`)
@@ -224,15 +228,31 @@ export async function getDailyApplicationsReport() {
 
       total += data.length;
       for (const row of data) {
-        if (telegramUsername(row.telegram)) withUsername++;
+        const phone = normalizedReportPhone(row.phone);
+        // The first application for each phone represents the unique contact.
+        // Missing phone numbers remain separate, as in the duplicate total.
+        if ((!phone || !phoneCounts.has(phone)) && telegramUsername(row.telegram)) withUsername++;
+        if (phone) {
+          phoneCounts.set(phone, (phoneCounts.get(phone) ?? 0) + 1);
+          const group = phoneApplications.get(phone) ?? [];
+          group.push({ id: row.id, name: row.full_name, createdAt: row.created_at, status: row.status });
+          phoneApplications.set(phone, group);
+        }
       }
       if (data.length < PAGE_SIZE || data.at(-1)?.id === end.id) break;
       cursor = cursorSchema.parse(data.at(-1));
     }
 
+    const duplicates = phoneDuplicateTotals(phoneCounts).extraApplications;
+
     return {
       status: "ready",
       date: day.date,
+      generatedAt: `${day.date.split("-").reverse().join(".")}, ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now)}`,
+      duplicates,
+      unique: total - duplicates,
+      duplicateGroups: [...phoneApplications].filter(([, applications]) => applications.length > 1)
+        .map(([phone, applications]) => ({ phone, applications })),
       total,
       withUsername,
       start: { name: start.full_name, receivedAt: start.created_at, status: start.status },

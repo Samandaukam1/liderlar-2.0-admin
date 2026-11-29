@@ -494,6 +494,17 @@ export function PostStudio(props: StudioProps) {
               onChange={(e) => setBioItems(e.target.value)}
               disabled={!canManage}
             />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              disabled={!canManage || pending || !candidate.shortBioItems.length}
+              onClick={() => setBioItems(candidate.shortBioItems.flatMap((item) => item.split(/[|\r\n]+/)).map((item) => item.trim()).filter(Boolean).slice(0, 5).join("\n"))}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Nomzoddan tavsifni olish
+            </Button>
           </Panel>
 
           <Panel title="Shrift o‘lchamlari (bo‘sh = avtomatik)">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ClipboardList, Copy } from "lucide-react";
+import Link from "next/link";
+import { ClipboardList, Copy, Users } from "lucide-react";
 import { StatusBadge } from "@/components/admin/badges";
 import { Modal } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/primitives";
@@ -16,12 +17,16 @@ export function DailyApplicationsReport() {
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
   const [report, setReport] = useState<Report | null>(null);
+  const [showDuplicates, setShowDuplicates] = useState(false);
   const totals = report && [
-    report.date.split("-").reverse().join("."),
+    report.generatedAt,
     "",
     `Jami arizalar: ${report.total} ta`,
+    `Takrorlanganlar: ${report.duplicates} ta`,
+    `Takrorlanmagan noyob: ${report.unique} ta`,
+    "",
     `Telegram username’i bor: ${report.withUsername} ta`,
-    `Telegram username’i yo‘q: ${report.total - report.withUsername} ta`,
+    `Telegram username’i yo‘q: ${report.unique - report.withUsername} ta`,
   ].join("\n");
 
   function openReport() {
@@ -39,6 +44,7 @@ export function DailyApplicationsReport() {
         }
         if (result.status === "error") throw new Error("Report unavailable");
 
+        setShowDuplicates(false);
         setReport(result);
       } catch {
         toast("error", "Hisobotni tayyorlab bo‘lmadi", "Qayta urinib ko‘ring.");
@@ -68,6 +74,30 @@ export function DailyApplicationsReport() {
             <pre className="whitespace-pre-wrap rounded-field border border-line bg-surface p-4 font-sans text-sm leading-6 text-ink">
               {totals}
             </pre>
+            <div className="mt-3">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setShowDuplicates((value) => !value)} aria-expanded={showDuplicates} aria-controls="daily-report-duplicates">
+                <Users className="h-4 w-4" aria-hidden="true" />
+                {showDuplicates ? "Takrorlanganlarni berkitish" : "Takrorlanganlarni ko‘rish"} ({report.duplicates})
+              </Button>
+            </div>
+            {showDuplicates && (
+              <div id="daily-report-duplicates" className="mt-3 max-h-80 space-y-3 overflow-y-auto rounded-field border border-line bg-surface/40 p-3">
+                {!report.duplicateGroups.length ? <p className="text-sm text-ink-soft">Bu hisobotda takrorlangan arizalar yo‘q.</p> : report.duplicateGroups.map((group) => (
+                  <section key={group.phone} className="rounded-xl border border-line bg-card p-3">
+                    <h3 className="text-sm font-bold text-ink">+{group.phone} <span className="text-xs font-normal text-ink-soft">· {group.applications.length} ta ariza · {group.applications.length - 1} ta ortiqcha</span></h3>
+                    <ul className="mt-2 divide-y divide-line">
+                      {group.applications.map((application, index) => (
+                        <li key={application.id} className="py-2 text-xs">
+                          <Link href={`/applications/${application.id}`} target="_blank" rel="noreferrer" prefetch={false} className="break-words font-semibold text-brand hover:underline">{application.name} ↗</Link>
+                          <p className="mt-1 text-ink-soft">{formatDate(application.createdAt, true)} · {index === 0 ? "Birinchi ariza" : "Takror ariza"}</p>
+                          <div className="mt-1"><StatusBadge status={application.status} /></div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
             <dl className="mt-4 grid gap-2 sm:grid-cols-2">
               {[
                 { title: "Boshlanish chegarasi", inclusion: "Hisobga kirmaydi", boundary: report.start },

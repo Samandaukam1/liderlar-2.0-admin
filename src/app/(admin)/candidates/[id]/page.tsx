@@ -26,6 +26,7 @@ import { loadEditHistory, type EditHistoryResult } from "@/lib/profile-editor/re
 import { EditHistoryPanel } from "@/components/admin/edit-history-panel";
 import { canRepublishDraft, STATE_TEXT, type ArticleState } from "@/lib/articles/state";
 import { ArticlePublicationButton } from "../../online-maqolalar/article-publication-button";
+import { CandidateMedia } from "./candidate-media";
 import { PostLinkLabel } from "./post-link-label";
 import { CreateCandidatePostButton } from "./create-candidate-post-button";
 
@@ -37,16 +38,17 @@ const TABS = [
   { key: "activity", label: "Faoliyat" },
   { key: "adabiyotx", label: "AdabiyotX" },
   { key: "articles", label: "Maqolalar" },
+  { key: "media", label: "Media" },
   { key: "history", label: "Tarix" },
 ] as const;
 
 export default async function CandidateDetailPage(props: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string }>;
 }) {
   const ctx = await requirePermission("candidates.view");
   const { id } = await props.params;
-  const { tab = "profile" } = await props.searchParams;
+  const { tab = "profile", page = "1" } = await props.searchParams;
   const admin = createSupabaseAdminClient();
   const canViewPosts = hasPermission(ctx.roles, "posts.view");
 
@@ -179,7 +181,7 @@ export default async function CandidateDetailPage(props: {
 
   const dueDays = daysUntil(candidate.next_update_due_at);
   const publicUrl = `${getSiteUrl()}${candidateArticlePath(candidate.slug)}`;
-  const fullWidthTab = tab === "profile" || tab === "certificate";
+  const fullWidthTab = tab === "profile" || tab === "certificate" || tab === "media";
   const certificateTarget = tab === "certificate"
     ? await resolveCertificateTargetUrl(candidate).catch(
         (err): Awaited<ReturnType<typeof resolveCertificateTargetUrl>> => {
@@ -261,6 +263,12 @@ export default async function CandidateDetailPage(props: {
               canPublish={canPublish}
               target={certificateTarget}
             />
+          )}
+
+          {tab === "media" && (
+            <CandidateMedia candidateId={id} page={Math.max(1, Math.min(1000000, Number.parseInt(page, 10) || 1))}
+              canUpload={canEdit && hasPermission(ctx.roles, "media.upload")}
+              canDelete={canEdit && hasPermission(ctx.roles, "media.delete")} />
           )}
 
           {tab === "activity" && (
