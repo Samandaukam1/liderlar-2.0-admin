@@ -336,26 +336,31 @@ export default async function CandidateDetailPage(props: {
             </Card>
             {canViewOnlineArticles && (
               <Card>
-                <h3 className="mb-3 text-sm font-bold text-ink">O‘zi yozgan online maqolalar</h3>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-ink">O‘zi yozgan online maqolalar <span className="ml-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">{onlineArticles?.length ?? 0}</span></h3>
+                    <p className="mt-1 text-xs text-ink-soft">Nomzod muallifligidagi Liderlar Online maqolalari</p>
+                  </div>
+                  {hasPermission(ctx.roles, "articles.create") && <Link href={`/online-maqolalar/new?candidate=${id}`} className="text-xs font-bold text-brand hover:underline">+ Yangi online maqola qo‘shish</Link>}
+                </div>
                 {onlineArticlesError ? (
                   <p role="alert" className="py-4 text-sm text-coral">Online maqolalarni yuklab bo‘lmadi. Sahifani yangilang.</p>
                 ) : !onlineArticles?.length ? (
                   <p className="py-4 text-sm text-ink-soft">Bu nomzodning online maqolalari hali yo‘q</p>
                 ) : (
-                  <ul className="divide-y divide-line/60">
+                  <ul className="space-y-4">
                     {onlineArticles.map((article) => (
-                      <li key={article.id} className="flex flex-wrap items-center gap-3 py-3">
-                        <span className="min-w-0 basis-full break-words text-sm font-semibold text-ink sm:basis-auto sm:flex-1">
-                          {article.title}
-                        </span>
+                      <li key={article.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <div className="border-b border-line bg-brand/[0.04] px-4 py-4">
+                        <h4 className="mb-3 break-words text-sm font-bold leading-relaxed text-ink">{article.title}</h4>
+                        <div className="flex flex-wrap items-center gap-3">
                         <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink">
                           {STATE_TEXT[article.state as ArticleState] ?? article.state}
                         </span>
                         {canEditOnlineArticles && (
                           <Link
                             href={`/online-maqolalar/${article.id}/edit`}
-                            prefetch={false}
-                            className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-brand hover:underline"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand to-electric px-3 text-xs font-bold text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                             aria-label={`${article.title} — tahrirlash`}
                           >
                             <PenLine className="h-4 w-4" aria-hidden="true" /> Tahrirlash
@@ -379,7 +384,11 @@ export default async function CandidateDetailPage(props: {
                             Saytda ko‘rish <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                           </a>
                         )}
-                        <dl className="grid w-full grid-cols-1 gap-x-5 gap-y-2 text-xs sm:grid-cols-2">
+                        </div>
+                        </div>
+                        <div className="px-4 py-4">
+                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Maqola sanalari · Toshkent vaqti</p>
+                        <dl className="grid w-full grid-cols-1 gap-x-5 gap-y-3 text-xs sm:grid-cols-2">
                           {[
                             ["Yaratilgan", formatDate(article.created_at, true)],
                             ["Yuborilgan", formatDate(article.submitted_at, true)],
@@ -393,16 +402,17 @@ export default async function CandidateDetailPage(props: {
                             ["Oxirgi yangilanish", formatDate(article.updated_at, true)],
                           ].map(([label, value]) => (
                             <div key={label}>
-                              <dt className="text-ink-soft">{label} (Toshkent)</dt>
+                              <dt className="text-ink-soft">{label}</dt>
                               <dd className="mt-0.5 font-medium text-ink">{value}</dd>
                             </div>
                           ))}
                         </dl>
                         {article.review_note && (
-                          <p className="w-full whitespace-pre-wrap break-words text-xs text-ink-soft">
+                          <p className="mt-4 w-full whitespace-pre-wrap break-words rounded-lg border border-brand/15 bg-brand/5 p-3 text-xs text-ink-soft">
                             <span className="font-semibold text-ink">Tahririyat izohi: </span>{article.review_note}
                           </p>
                         )}
+                        </div>
                       </li>
                     ))}
                   </ul>

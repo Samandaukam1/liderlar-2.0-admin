@@ -124,7 +124,7 @@ function FilteredApplicationsDownload({ hiddenPromo }: { hiddenPromo: string }) 
       </Modal>
       <Modal open={preview !== null} onClose={() => { if (!pending) setPreview(null); }} title="Yangi arizalar">
         {preview && <div className="space-y-4">
-          <p className="text-xs text-ink-soft">{preview.count} ta ariza. Faqat oynani ochish ariza holatini o‘zgartirmaydi.</p>
+          <p className="text-xs text-ink-soft">{preview.count} ta ariza. {preview.duplicateCount > 0 && `${preview.duplicateCount} ta takroriy username chiqarildi. `}Faqat oynani ochish ariza holatini o‘zgartirmaydi.</p>
           <pre tabIndex={0} aria-label="Yangi arizalar matni" className="max-h-[45vh] select-text overflow-y-auto whitespace-pre-wrap break-words rounded-field border border-line bg-surface p-3 font-mono text-xs leading-6 text-ink">{showPromoCode ? preview.textWithPromo : preview.text}</pre>
           <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink"><input type="checkbox" checked={showPromoCode} disabled={pending} onChange={(event) => setShowPromoCode(event.target.checked)} className="h-4 w-4 accent-brand" /> Promo kodi bilan ko‘rsatish</label>
           {completed && <p role="status" className="flex items-center gap-2 text-xs font-semibold text-brand"><Check className="h-4 w-4" aria-hidden="true" /> Nusxalandi. Oxirgi ariza «Ko‘rilmoqda» holatida.</p>}

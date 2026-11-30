@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
-import { formatNewApplications } from "../src/app/(admin)/applications/new-applications-txt.ts";
+import { formatNewApplications, uniqueApplicationUsernames } from "../src/app/(admin)/applications/new-applications-txt.ts";
 
 const source = fs.readFileSync("src/app/(admin)/applications/new-applications-download.tsx", "utf8");
 const handler = source.slice(source.indexOf("  function copyAndReview()"), source.indexOf("  function submitStart("));
@@ -55,4 +55,29 @@ test("promo formatting preserves numbering, totals, and both contact lists", () 
   assert.match(promo.text, /21\. Vali — \+998901234567 — Promo kod: yo‘q/);
   assert.equal(promo.usernameCount, normal.usernameCount);
   assert.equal(promo.phoneCount, normal.phoneCount);
+});
+
+
+test("export removes repeated usernames across previous and current batches, preserving different usernames and missing usernames", () => {
+  const contact = (telegram: string | null) => ({ full_name: "Ali", phone: "+998901234567", telegram });
+  const rows = [contact("https://t.me/OLD_user"), contact("@New_user"), contact("t.me/new_USER"), contact("@other_user"), contact(null), contact(null)];
+  const unique = uniqueApplicationUsernames(rows, ["@old_USER"]);
+  assert.deepEqual(unique, [rows[1], rows[3], rows[4], rows[5]]);
+  assert.equal(formatNewApplications(unique, { usernameCount: 5, phoneCount: 0 }).usernameCount, 7);
+});
+
+test("all duplicates produce an empty contact list without increasing counters", () => {
+  const rows = [{ full_name: "Ali", phone: null, telegram: "@same_user" }];
+  const unique = uniqueApplicationUsernames(rows, ["t.me/SAME_USER"]);
+  assert.equal(unique.length, 0);
+  assert.equal(formatNewApplications(unique, { usernameCount: 9, phoneCount: 2 }).usernameCount, 9);
+});
+
+
+test("copied summaries include duplicate totals in normal and promo versions", () => {
+  const previous = { usernameCount: 0, phoneCount: 0 };
+  for (const promo of [false, true]) {
+    assert.match(formatNewApplications([], previous, promo, 3).text, /\+3 ta takror/);
+    assert.doesNotMatch(formatNewApplications([], previous, promo, 0).text, /ta takror/);
+  }
 });

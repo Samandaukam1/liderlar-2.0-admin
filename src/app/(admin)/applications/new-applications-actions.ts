@@ -8,7 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { parseTashkentDateTime, tashkentDayRange, tashkentToday } from "@/lib/tashkent-day";
 import type { Application } from "@/lib/types";
-import { formatNewApplications, telegramUsername } from "./new-applications-txt";
+import { formatNewApplications, telegramUsername, uniqueApplicationUsernames } from "./new-applications-txt";
 import { hiddenPromoCondition, parseHiddenPromoCodes } from "./promo-hide-utils";
 
 import { normalizedReportPhone, phoneDuplicateTotals } from "./phone-duplicates";
@@ -104,10 +104,35 @@ export async function prepareNewApplicationsExport(startAt?: string, hiddenPromo
     const last = rows.at(-1);
     if (!last) return { status: "empty" } as const;
 
-    const { text, usernameCount, phoneCount } = formatNewApplications(rows, {
+    // Hisobotning kechagi chegarasidan joriy eksport chegarasigacha o‘qiladi.
+    // Har arizaga alohida so‘rov yuborilmaydi; faqat username va cursor kerak.
+    const day = tashkentDayRange(now);
+    const yesterday = tashkentDayRange(new Date(Date.parse(day.startIso) - 1));
+    const reportStart = await latestReceivedInReview(admin, yesterday.startIso, day.startIso);
+    const previousUsernames: Array<string | null> = [];
+    if (boundary) {
+      let historyCursor: Cursor | null = reportStart;
+      const throughBoundary = `created_at.lt.${boundary.created_at},and(created_at.eq.${boundary.created_at},id.lte.${boundary.id})`;
+      while (true) {
+        const query = admin.from("applications")
+          .select("id, created_at, telegram")
+          .gte("created_at", historyCursor?.created_at ?? day.startIso)
+          .lte("created_at", boundary.created_at)
+          .or(historyCursor ? `and(or(${following(historyCursor)}),or(${throughBoundary}))` : throughBoundary)
+          .order("created_at").order("id").limit(PAGE_SIZE);
+        const { data, error } = await query;
+        if (error) throw error;
+        previousUsernames.push(...data.map((row) => row.telegram));
+        if (data.length < PAGE_SIZE) break;
+        historyCursor = cursorSchema.parse(data.at(-1));
+      }
+    }
+    const uniqueRows = uniqueApplicationUsernames(rows, previousUsernames);
+    const duplicateCount = rows.length - uniqueRows.length;
+    const { text, usernameCount, phoneCount } = formatNewApplications(uniqueRows, {
       usernameCount: context.username_count,
       phoneCount: context.phone_count,
-    });
+    }, false, duplicateCount);
     const receipt = receiptSchema.parse({
       exportId: randomUUID(),
       previousExportId: context.last_export_id,
@@ -121,10 +146,11 @@ export async function prepareNewApplicationsExport(startAt?: string, hiddenPromo
       status: "ready",
       filename: `yangi-arizalar-${receipt.date}.txt`,
       text,
-      textWithPromo: formatNewApplications(rows, {
+      textWithPromo: formatNewApplications(uniqueRows, {
         usernameCount: context.username_count, phoneCount: context.phone_count,
-      }, true).text,
-      count: rows.length,
+      }, true, duplicateCount).text,
+      count: uniqueRows.length,
+      duplicateCount,
       receipt: { ...receipt, signature: signReceipt(receipt, ctx.userId).toString("hex") },
     } as const;
   } catch (error) {

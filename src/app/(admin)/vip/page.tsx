@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { Pagination } from "@/components/admin/pagination";
+import { parseListParams, PAGE_SIZE, listRange } from "@/lib/list";
+import { SUBSCRIPTION_STATES } from "@/lib/vip/subscription-rules";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/admin/page-header";
@@ -23,16 +27,42 @@ export const dynamic = "force-dynamic";
  * noto'g'ri qo'yilgan kompyuter huquq holatini boshqacha ko'rsatardi
  * va panel serverga zid javob berardi.
  */
-async function loadVipRows(): Promise<{ rows: VipRow[]; failed: boolean }> {
+async function loadVipRows(requestedPage: number, stateFilter = "", search = "") {
+  const emptyCounts = { active: 0, grace_period: 0, pending: 0, suspended: 0, expired: 0, cancelled: 0 };
   const db = createSupabaseAdminClient();
 
-  const { data, error } = await db
+  const term = search.replace(/^@/, "").replace(/[^\p{L}\p{N}\s_-]/gu, " ").trim().slice(0, 100);
+  const pattern = `%${term.replace(/_/g, "\\_")}%`;
+  const applySearch = <T extends { or: (filters: string, options: { referencedTable: string }) => T }>(query: T): T =>
+    term ? query.or(`full_name.ilike.${pattern},username.ilike.${pattern}`, { referencedTable: "profiles" }) : query;
+
+  // Exact database counts are independent of the displayed page and API row limits.
+  const summaries = await Promise.all(SUBSCRIPTION_STATES.map(async (state) => {
+    const result = await applySearch(db.from("vip_subscriptions")
+      .select("id,profiles!inner(full_name,username)", { count: "exact", head: true }).eq("state", state));
+    return { state, ...result };
+  }));
+  if (summaries.some((result) => result.error || result.count === null)) {
+    console.error("[vip] sonlar o‘qilmadi:", summaries.find((result) => result.error)?.error);
+    return { rows: [], failed: true, counts: emptyCounts, total: 0, filteredTotal: 0, page: 1 };
+  }
+  const counts = { ...emptyCounts };
+  for (const result of summaries) counts[result.state] = result.count!;
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const filteredTotal = stateFilter ? counts[stateFilter as VipRow["state"]] : total;
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(filteredTotal / PAGE_SIZE)));
+  const [from, to] = listRange(page);
+  let query = db
     .from("vip_subscriptions")
     .select(
-      "id, profile_id, plan_code, state, started_at, current_period_end, grace_until, created_at, profiles(full_name, username)",
+      "id, profile_id, plan_code, state, started_at, current_period_end, grace_until, created_at, profiles!inner(full_name, username)",
     )
     .order("created_at", { ascending: false })
-    .limit(500);
+    .order("id", { ascending: false })
+    .range(from, to);
+  query = applySearch(query);
+  if (stateFilter) query = query.eq("state", stateFilter);
+  const { data, error } = await query;
 
   /*
    * XATO "OBUNA YO'Q" EMAS.
@@ -42,7 +72,7 @@ async function loadVipRows(): Promise<{ rows: VipRow[]; failed: boolean }> {
    */
   if (error) {
     console.error("[vip] obunalar o'qilmadi:", error.message);
-    return { rows: [], failed: true };
+    return { rows: [], failed: true, counts, total, filteredTotal, page };
   }
 
   const now = Date.now();
@@ -90,7 +120,7 @@ async function loadVipRows(): Promise<{ rows: VipRow[]; failed: boolean }> {
     };
   });
 
-  return { rows, failed: false };
+  return { rows, failed: false, counts, total, filteredTotal, page };
 }
 
 async function loadFlags(): Promise<{ flags: FlagRow[]; failed: boolean }> {
@@ -115,24 +145,22 @@ async function loadFlags(): Promise<{ flags: FlagRow[]; failed: boolean }> {
   };
 }
 
-export default async function VipPage() {
+export default async function VipPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const ctx = await requirePermission("vip.view");
   const canManage = hasPermission(ctx.roles, "vip.manage");
   // Flaglarni yoqish boshqa mas'uliyat: butun tizim chiqarish holati.
   const canManageFlags = hasPermission(ctx.roles, "settings.manage");
 
-  const [vip, flagState] = await Promise.all([loadVipRows(), loadFlags()]);
+  const params = parseListParams(await searchParams, ["state"]);
+  const requestedPage = Number.isSafeInteger(params.page) ? params.page : 1;
+  const stateFilter = SUBSCRIPTION_STATES.find((state) => state === params.filters.state) ?? "";
+  const [vip, flagState] = await Promise.all([loadVipRows(requestedPage, stateFilter, params.q), loadFlags()]);
   const { rows } = vip;
   const { flags } = flagState;
 
-  const counts = {
-    active: rows.filter((r) => r.state === "active").length,
-    grace: rows.filter((r) => r.state === "grace_period").length,
-    pending: rows.filter((r) => r.state === "pending").length,
-    suspended: rows.filter((r) => r.state === "suspended").length,
-    expired: rows.filter((r) => r.state === "expired").length,
-    cancelled: rows.filter((r) => r.state === "cancelled").length,
-  };
+  const { counts } = vip;
 
   const vipOn = flags.find((f) => f.key === "vip.enabled")?.enabled === true;
 
@@ -162,26 +190,28 @@ export default async function VipPage() {
         </p>
       )}
 
-      <p className="mb-4 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        <span className="rounded-full bg-surface px-2.5 py-1 font-bold text-ink">
-          Faol: {counts.active}
-        </span>
-        <span className="rounded-full bg-surface px-2.5 py-1">
-          Imtiyoz muddatida: {counts.grace}
-        </span>
-        <span className="rounded-full bg-surface px-2.5 py-1">
-          To‘lov kutilyapti: {counts.pending}
-        </span>
-        <span className="rounded-full bg-surface px-2.5 py-1">
-          To‘xtatilgan: {counts.suspended}
-        </span>
-        <span className="rounded-full bg-surface px-2.5 py-1">
-          Tugagan: {counts.expired}
-        </span>
-        <span className="rounded-full bg-surface px-2.5 py-1">
-          Bekor qilingan: {counts.cancelled}
-        </span>
-      </p>
+      {!vip.failed && <nav aria-label="VIP holati bo‘yicha filtr" className="mb-4 flex flex-wrap gap-2">
+        {[
+          { state: "", label: "Jami obunalar", count: vip.total },
+          { state: "active", label: "Faol", count: counts.active },
+          { state: "grace_period", label: "Imtiyoz muddatida", count: counts.grace_period },
+          { state: "pending", label: "To‘lov kutilyapti", count: counts.pending },
+          { state: "suspended", label: "To‘xtatilgan", count: counts.suspended },
+          { state: "expired", label: "Tugagan", count: counts.expired },
+          { state: "cancelled", label: "Bekor qilingan", count: counts.cancelled },
+        ].map((item) => {
+          const query = new URLSearchParams();
+          if (params.q) query.set("q", params.q);
+          if (item.state) query.set("state", item.state);
+          const selected = stateFilter === item.state;
+          return <Link key={item.state} href={query.size ? `/vip?${query}` : "/vip"} prefetch={false}
+            aria-current={selected ? "page" : undefined}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${selected ? "border-brand bg-brand text-white" : "border-line bg-card text-ink-soft hover:border-brand/50 hover:bg-brand/10"}`}>
+            {item.label}: {item.count}
+          </Link>;
+        })}
+      </nav>}
+      {!vip.failed && (stateFilter || params.q) && <p role="status" className="mb-4 text-xs text-ink-soft">{vip.filteredTotal} ta obuna topildi.</p>}
 
       <VipManager
         rows={rows}
@@ -189,6 +219,7 @@ export default async function VipPage() {
         canManage={canManage}
         canManageFlags={canManageFlags}
       />
+      {!vip.failed && <Pagination page={vip.page} pageSize={PAGE_SIZE} total={vip.filteredTotal} prefetch={false} />}
     </div>
   );
 }

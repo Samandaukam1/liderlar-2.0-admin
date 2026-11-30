@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DataTableToolbar } from "@/components/admin/toolbar";
 import { formatTashkentDate } from "@/lib/tashkent-day";
 
 import { useState, useTransition } from "react";
@@ -86,7 +88,10 @@ export function VipManager({
   return (
     <div className="space-y-6">
       <FlagPanel flags={flags} canManage={canManageFlags} />
-      <SubscriptionTable rows={rows} canManage={canManage} />
+      <div>
+        <DataTableToolbar searchPlaceholder="Nomzod ismi yoki username bo‘yicha qidirish…" searchMaxLength={100} />
+        <SubscriptionTable rows={rows} canManage={canManage} />
+      </div>
     </div>
   );
 }
@@ -159,10 +164,9 @@ function SubscriptionTable({ rows, canManage }: { rows: VipRow[]; canManage: boo
   if (rows.length === 0) {
     return (
       <section className="rounded-card border border-line bg-surface px-4 py-10 text-center">
-        <p className="text-sm font-bold text-ink">Hali VIP obuna yo‘q.</p>
+        <p className="text-sm font-bold text-ink">Mos VIP obuna topilmadi.</p>
         <p className="mt-1 text-xs text-ink-soft">
-          Obuna foydalanuvchi sahifasidan yaratiladi va to‘lov tasdiqlangandan
-          so‘ng faollashtiriladi.
+          Qidiruv yoki filtrni o‘zgartirib ko‘ring.
         </p>
       </section>
     );
@@ -176,6 +180,7 @@ function SubscriptionTable({ rows, canManage }: { rows: VipRow[]; canManage: boo
             <th className="px-3 py-2 font-bold">Foydalanuvchi</th>
             <th className="px-3 py-2 font-bold">Tarif</th>
             <th className="px-3 py-2 font-bold">Holat</th>
+            <th className="px-3 py-2 font-bold">Berilgan sana</th>
             <th className="px-3 py-2 font-bold">Tugashi</th>
             <th className="px-3 py-2 font-bold">Huquq</th>
             <th className="px-3 py-2 font-bold">Amal</th>
@@ -252,6 +257,10 @@ function SubscriptionRow({ row, canManage }: { row: VipRow; canManage: boolean }
         </td>
 
         <td className="px-3 py-2 text-ink-soft">
+          {formatDate(row.startedAt)}
+        </td>
+
+        <td className="px-3 py-2 text-ink-soft">
           {formatDate(row.currentPeriodEnd)}
           {row.graceUntil && (
             <span className="block text-[11px]">
@@ -272,7 +281,7 @@ function SubscriptionRow({ row, canManage }: { row: VipRow; canManage: boolean }
           {!canManage ? (
             <span className="text-[11px] text-ink-soft">—</span>
           ) : (
-            <span className="flex flex-wrap gap-1">
+            <span className="flex flex-wrap gap-2">
               {available.map((action) => (
                 <button
                   key={action}
@@ -282,6 +291,7 @@ function SubscriptionRow({ row, canManage }: { row: VipRow; canManage: boolean }
                     setOpen(open === action ? null : action);
                     setError(null);
                   }}
+                  aria-expanded={open === action}
                   className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-bold text-ink transition hover:bg-surface disabled:opacity-50"
                 >
                   {ACTIONS[action].label}
@@ -294,7 +304,7 @@ function SubscriptionRow({ row, canManage }: { row: VipRow; canManage: boolean }
 
       {open && canManage && (
         <tr className="border-b border-line/60 bg-white">
-          <td colSpan={6} className="px-3 py-3">
+          <td colSpan={7} className="px-3 py-3">
             <div className="flex flex-wrap items-end gap-2">
               {open === "extend" && (
                 <label className="block">

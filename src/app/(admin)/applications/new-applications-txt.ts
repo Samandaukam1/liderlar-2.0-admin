@@ -18,10 +18,26 @@ export function telegramUsername(value: string | null): string | null {
   return /^[a-z][a-z0-9_]{4,31}$/i.test(username) ? `@${username}` : null;
 }
 
+/** Username bor kontaktlar oldingi ro‘yxat va joriy paket ichida bir marta chiqadi. */
+export function uniqueApplicationUsernames<T extends Contact>(rows: T[], previous: Iterable<string | null> = []): T[] {
+  const seen = new Set<string>();
+  for (const value of previous) {
+    const username = telegramUsername(value);
+    if (username) seen.add(username.toLowerCase());
+  }
+  return rows.filter((row) => {
+    const username = telegramUsername(row.telegram)?.toLowerCase();
+    if (!username) return true;
+    if (seen.has(username)) return false;
+    seen.add(username);
+    return true;
+  });
+}
+
 type ExportCounts = { usernameCount: number; phoneCount: number };
 
 /** Kelish tartibidagi arizalarni ikkita ro‘yxatga ajratib, har birining sanog‘ini davom ettiradi. */
-export function formatNewApplications(rows: Contact[], previous: ExportCounts, showPromoCode = false) {
+export function formatNewApplications(rows: Contact[], previous: ExportCounts, showPromoCode = false, duplicateCount = 0) {
   const usernames: string[] = [];
   const phoneContacts: string[] = [];
 
@@ -48,6 +64,7 @@ export function formatNewApplications(rows: Contact[], previous: ExportCounts, s
       "",
       `+${usernames.length} ta username`,
       `+${phoneContacts.length} ta telefon raqam`,
+      ...(duplicateCount > 0 ? [`+${duplicateCount} ta takror`] : []),
       "",
     ].join("\n"),
     usernameCount: previous.usernameCount + usernames.length,
