@@ -71,3 +71,17 @@ drop function if exists public.candidate_rankings_filtered(text,text[],text,nume
 drop function if exists public.candidate_ranking_name_key(text);
 notify pgrst, 'reload schema';
 ```
+
+## TXT eksport
+
+“Ro‘yxatni ko‘rish” tugmasi `/api/export/candidate-rankings-txt` orqali UTF-8 matnni olib, arizalardagi kabi modal oynada ko‘rsatadi. Fayl avtomatik yuklanmaydi. “Nusxalash” tugmasi barcha filtrlangan natijalarni clipboard’ga oladi.
+Har qator: `1. Ism-familiya -- @username -- ball`. Raqamlar 500 talik bo‘laklar orasida uzluksiz davom etadi. Username topilmasa `-` yoziladi.
+Filtrlangan barcha natijalar va saralash saqlanadi. Ma’lumot 500 tadan oqim bilan
+uzatiladi; PDF, shriftlar va sahifa maketi hisoblanmaydi.
+
+`20261205130000_candidate_ranking_contacts.sql` kontakt RPC’si bitta bo‘lakdagi
+500 tagacha nomzod uchun Telegram username’larni birgalikda oladi. Har nomzodga
+alohida so‘rov yuborilmaydi. Avval faol Telegram bog‘lanishi, keyin manba anketasi,
+keyin eng so‘nggi bog‘langan anketa ishlatiladi. Ruxsatlar serverda tekshiriladi.
+
+Tayyorlash davomida spinner ko‘rinadi. Barcha bo‘laklar kelmaguncha nusxalash ochilmaydi. Oynani yopish so‘rovni bekor qiladi, xatolikda qayta urinish mumkin. Filtrlar o‘zgarsa eski oyna yopiladi. Nusxalash nomzod yoki ariza holatini o‘zgartirmaydi.

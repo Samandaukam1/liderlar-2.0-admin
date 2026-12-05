@@ -20,6 +20,10 @@ test("PostgreSQL RPC matches existing filters, statistics, search and all pages"
       create table ranking_scores (id uuid primary key, candidate_id uuid, total_score numeric, position integer, category text, is_current boolean);`);
     await db.exec(migration);
     await db.exec(migration); // rerunning migration must be safe
+    await db.exec(`alter table candidates add column user_id uuid, add column source_intake_id uuid;
+      create table candidate_intakes (id uuid, candidate_id uuid, telegram_username text, deleted_at timestamptz, updated_at timestamptz);
+      create table member_telegram_links (profile_id uuid, telegram_username text, unlinked_at timestamptz);`);
+    await db.exec(readFileSync("supabase/migrations/20261205130000_candidate_ranking_contacts.sql", "utf8"));
     const names = ["Саидов Сардорбек", "O‘ktam Gʻofurov", "Muhammad Aliyev", "Джамшид Хуршидов", "Ａｌｉ", "Ёрқин Цой Щербаков", "G`ayrat Qizi", "Élyor", "Yeva Abdullayeva"];
     for (const name of names) {
       const result = await db.query("select public.candidate_ranking_name_key($1) as key", [name]);
@@ -74,5 +78,17 @@ test("PostgreSQL RPC matches existing filters, statistics, search and all pages"
     assert.deepEqual(last.rows.map((r: CandidateRankingRow) => r.id), expected.rows.slice((last.page - 1) * 20).map(r => r.id));
     const denied = await db.query("select has_function_privilege('anon', 'public.get_candidate_rankings(text,text[],text,numeric,numeric,boolean,timestamptz,timestamptz,text,text,integer,integer,boolean)', 'execute') as allowed");
     assert.equal(denied.rows[0].allowed, false);
+    await db.query("update candidates set user_id = $1, source_intake_id = $2 where id = $3", [uid(9000), uid(9001), uid(1)]);
+    await db.query("update candidates set source_intake_id = $1 where id = $2", [uid(9002), uid(2)]);
+    await db.query("insert into member_telegram_links values ($1, '@current123', null)", [uid(9000)]);
+    await db.query("insert into candidate_intakes values ($1,$2,'@old123',null,now()), ($3,$4,'@source123',null,now()), ($5,$6,'@fallback123',null,now())", [uid(9001),uid(1),uid(9002),uid(2),uid(9003),uid(3)]);
+    const contacts = await db.query("select * from public.get_candidate_ranking_contacts($1)", [[uid(1), uid(2), uid(3), uid(4), uid(13)]]);
+    const usernames = new Map(contacts.rows.map((r: {candidate_id: string; telegram_username: string | null}) => [r.candidate_id, r.telegram_username]));
+    assert.equal(usernames.get(uid(1)), '@current123');
+    assert.equal(usernames.get(uid(2)), '@source123');
+    assert.equal(usernames.get(uid(3)), '@fallback123');
+    assert.equal(usernames.get(uid(4)), null);
+    assert.equal(usernames.has(uid(13)), false, 'unpublished contacts must not be exported');
+
   } finally { await db.close(); }
 });

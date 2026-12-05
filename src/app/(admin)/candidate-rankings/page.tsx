@@ -1,4 +1,4 @@
-import { Download, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -11,12 +11,12 @@ import { DataTable, Pagination, type Column } from "@/components/admin/data-tabl
 import { CandidateMiniCard, StatusBadge } from "@/components/admin/badges";
 import { EmptyState } from "@/components/ui/feedback";
 
+import { RankingExportButton } from "./export-button";
 import { AutoRankingFilters } from "./auto-filters";
 
 export const metadata = { title: "Nomzodlar Reytingi" };
 export const dynamic = "force-dynamic";
 const inputClass = "mt-1 h-10 w-full rounded-xl border border-line bg-card px-3 text-sm text-ink focus:outline-2 focus:outline-brand/40";
-const buttonClass = "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-card px-4 text-sm font-bold text-ink hover:border-brand/50";
 const scoreText = (score: number) => formatNumber(Math.round(score * 100) / 100);
 
 export default async function CandidateRankingsPage({ searchParams }: { searchParams: Promise<RankingSearchParams> }) {
@@ -47,7 +47,7 @@ export default async function CandidateRankingsPage({ searchParams }: { searchPa
     { key: "created", header: "Qo‘shilgan sana", render: row => <span className="text-xs text-ink-soft">{formatDate(row.created_at, true)}</span> },
   ];
   return <>
-    <PageHeader title="Nomzodlar Reytingi" description="Nashr etilgan nomzodlarni ball, hudud va qo‘shilgan sana bo‘yicha saralang." breadcrumbs={[{ label: "Nomzodlar Reytingi" }]} actions={hasPermission(ctx.roles, "export.run") && !failed ? <a className={buttonClass} href={`/api/export/candidate-rankings?${exportParams}`}><Download className="h-4 w-4" />CSV yuklash</a> : undefined} />
+    <PageHeader title="Nomzodlar Reytingi" description="Nashr etilgan nomzodlarni ball, hudud va qo‘shilgan sana bo‘yicha saralang." breadcrumbs={[{ label: "Nomzodlar Reytingi" }]} actions={hasPermission(ctx.roles, "export.run") && !failed ? <RankingExportButton key={exportParams.toString()} href={`/api/export/candidate-rankings-txt?${exportParams}`} /> : undefined} />
     <AutoRankingFilters>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-semibold text-ink-soft">Qidirish<input className={inputClass} type="search" name="q" defaultValue={filters.q} maxLength={200} placeholder="Ism-familiya yoki slug…" /></label>
