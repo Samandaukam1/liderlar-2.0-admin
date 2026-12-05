@@ -66,6 +66,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Nomzodlar",
     items: [
       { label: "Nomzodlar", href: "/candidates", icon: Users, permission: "candidates.view", keywords: "lider profil" },
+      { label: "Nomzodlar Reytingi", href: "/candidate-rankings", icon: ArrowDownUp, permission: "rankings.view", keywords: "nomzod ball past yuqori reyting saralash" },
       { label: "Nomzod anketalari", href: "/nomzodlar/anketalar", icon: UserPlus, permission: "intakes.view", keywords: "anketa intake qo'shish yangi nomzod havola" },
       { label: "Chop etishga tayyorlar", href: "/nomzodlar/anketalar/chop-etishga-tayyorlar", icon: Rocket, permission: "intakes.view", keywords: "batch to'lov nashr telegram bugungi navbat" },
       { label: "Oylik havolalar", href: "/monthly-links", icon: Link2, permission: "tokens.view", keywords: "token 30 kun" },

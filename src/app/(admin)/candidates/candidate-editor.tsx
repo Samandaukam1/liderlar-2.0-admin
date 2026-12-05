@@ -479,7 +479,7 @@ function CandidatePhonePreview({ data }: { data: CandidateStructuredData }) {
         </div>
         <div className="space-y-6 p-5">
           {(facts.length > 0 || data.languages.length > 0) && <section><h2 className="text-xs font-bold uppercase tracking-[0.16em] text-brand">Asosiy ma’lumotlar</h2><dl className="mt-3 grid gap-2">{facts.map(([label, value]) => <div key={label} className="rounded-xl border border-line bg-white p-3"><dt className="text-[10px] font-bold uppercase tracking-wide text-ink-soft">{label}</dt><dd className="mt-1 whitespace-pre-wrap text-xs font-semibold leading-relaxed">{stripCandidateMarkers(value)}</dd></div>)}</dl>{data.languages.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{data.languages.map((language) => <span key={language} className="rounded-full bg-brand/8 px-2.5 py-1 text-[10px] font-bold text-brand">{stripCandidateMarkers(language)}</span>)}</div>}</section>}
-          {data.sections.filter((section) => section.title.trim() || section.content.trim()).map((section) => <article key={section.id}><h2 className="font-display text-lg font-bold text-navy-dark">{stripCandidateMarkers(section.title)}</h2><p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-ink-soft">{stripCandidateMarkers(section.content)}</p></article>)}
+          {data.sections.filter((section) => section.title.trim() || section.content.trim()).map((section) => <article key={section.id}><h2 className="font-display text-lg font-bold text-ink">{stripCandidateMarkers(section.title)}</h2><p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-ink-soft">{stripCandidateMarkers(section.content)}</p></article>)}
         </div>
       </div>
     </div>

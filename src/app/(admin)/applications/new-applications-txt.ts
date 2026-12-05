@@ -71,3 +71,10 @@ export function formatNewApplications(rows: Contact[], previous: ExportCounts, s
     phoneCount: previous.phoneCount + phoneContacts.length,
   };
 }
+
+/** Uses the export's username identity rule; contacts without usernames stay separate. */
+export function applicationUsernameTotals(counts: ReadonlyMap<string, number>) {
+  const withUsername = counts.size;
+  const duplicates = [...counts.values()].reduce((sum, count) => sum + count - 1, 0);
+  return { withUsername, duplicates };
+}

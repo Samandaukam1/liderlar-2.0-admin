@@ -83,8 +83,8 @@ export function DailyApplicationsReport() {
             {showDuplicates && (
               <div id="daily-report-duplicates" className="mt-3 max-h-80 space-y-3 overflow-y-auto rounded-field border border-line bg-surface/40 p-3">
                 {!report.duplicateGroups.length ? <p className="text-sm text-ink-soft">Bu hisobotda takrorlangan arizalar yo‘q.</p> : report.duplicateGroups.map((group) => (
-                  <section key={group.phone} className="rounded-xl border border-line bg-card p-3">
-                    <h3 className="text-sm font-bold text-ink">+{group.phone} <span className="text-xs font-normal text-ink-soft">· {group.applications.length} ta ariza · {group.applications.length - 1} ta ortiqcha</span></h3>
+                  <section key={group.username} className="rounded-xl border border-line bg-card p-3">
+                    <h3 className="text-sm font-bold text-ink">{group.username} <span className="text-xs font-normal text-ink-soft">· {group.applications.length} ta ariza · {group.applications.length - 1} ta ortiqcha</span></h3>
                     <ul className="mt-2 divide-y divide-line">
                       {group.applications.map((application, index) => (
                         <li key={application.id} className="py-2 text-xs">

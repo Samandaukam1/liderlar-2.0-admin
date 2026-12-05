@@ -8,10 +8,9 @@ import { logAudit } from "@/lib/audit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { parseTashkentDateTime, tashkentDayRange, tashkentToday } from "@/lib/tashkent-day";
 import type { Application } from "@/lib/types";
-import { formatNewApplications, telegramUsername, uniqueApplicationUsernames } from "./new-applications-txt";
+import { applicationUsernameTotals, formatNewApplications, telegramUsername, uniqueApplicationUsernames } from "./new-applications-txt";
 import { hiddenPromoCondition, parseHiddenPromoCodes } from "./promo-hide-utils";
 
-import { normalizedReportPhone, phoneDuplicateTotals } from "./phone-duplicates";
 
 const PAGE_SIZE = 500;
 const EXPORT_REVIEW_REASON = "Yangi arizalar eksporti";
@@ -238,9 +237,8 @@ export async function getDailyApplicationsReport() {
     if (!start) return { status: "no_yesterday_review" } as const;
 
     let total = 0;
-    let withUsername = 0;
-    const phoneCounts = new Map<string, number>();
-    const phoneApplications = new Map<string, { id: string; name: string; createdAt: string; status: string }[]>();
+    const usernameCounts = new Map<string, number>();
+    const usernameApplications = new Map<string, { id: string; name: string; createdAt: string; status: string }[]>();
     let cursor: Cursor = start;
     const throughEnd = `created_at.lt.${end.created_at},and(created_at.eq.${end.created_at},id.lte.${end.id})`;
 
@@ -257,22 +255,19 @@ export async function getDailyApplicationsReport() {
 
       total += data.length;
       for (const row of data) {
-        const phone = normalizedReportPhone(row.phone);
-        // The first application for each phone represents the unique contact.
-        // Missing phone numbers remain separate, as in the duplicate total.
-        if ((!phone || !phoneCounts.has(phone)) && telegramUsername(row.telegram)) withUsername++;
-        if (phone) {
-          phoneCounts.set(phone, (phoneCounts.get(phone) ?? 0) + 1);
-          const group = phoneApplications.get(phone) ?? [];
+        const username = telegramUsername(row.telegram)?.toLowerCase();
+        if (username) {
+          usernameCounts.set(username, (usernameCounts.get(username) ?? 0) + 1);
+          const group = usernameApplications.get(username) ?? [];
           group.push({ id: row.id, name: row.full_name, createdAt: row.created_at, status: row.status });
-          phoneApplications.set(phone, group);
+          usernameApplications.set(username, group);
         }
       }
       if (data.length < PAGE_SIZE || data.at(-1)?.id === end.id) break;
       cursor = cursorSchema.parse(data.at(-1));
     }
 
-    const duplicates = phoneDuplicateTotals(phoneCounts).extraApplications;
+    const { duplicates, withUsername } = applicationUsernameTotals(usernameCounts);
 
     return {
       status: "ready",
@@ -280,8 +275,8 @@ export async function getDailyApplicationsReport() {
       generatedAt: `${day.date.split("-").reverse().join(".")}, ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now)}`,
       duplicates,
       unique: total - duplicates,
-      duplicateGroups: [...phoneApplications].filter(([, applications]) => applications.length > 1)
-        .map(([phone, applications]) => ({ phone, applications })),
+      duplicateGroups: [...usernameApplications].filter(([, applications]) => applications.length > 1)
+        .map(([username, applications]) => ({ username, applications })),
       total,
       withUsername,
       start: { name: start.full_name, receivedAt: start.created_at, status: start.status },

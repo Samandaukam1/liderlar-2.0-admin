@@ -26,11 +26,13 @@ export function DataTable<T extends { id: string }>({
   columns,
   rows,
   rowHref,
+  rowPrefetch,
   empty,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowHref?: (row: T) => string;
+  rowPrefetch?: boolean;
   empty?: ReactNode;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
@@ -64,7 +66,7 @@ export function DataTable<T extends { id: string }>({
                 {columns.map((col, i) => (
                   <td key={col.key} className={cn("px-4 py-3 align-middle", col.className)}>
                     {rowHref && i === 0 ? (
-                      <Link href={rowHref(row)} className="block">
+                      <Link href={rowHref(row)} prefetch={rowPrefetch} className="block">
                         {col.render(row)}
                       </Link>
                     ) : (
@@ -99,7 +101,7 @@ export function DataTable<T extends { id: string }>({
             </div>
           );
           return rowHref ? (
-            <Link key={row.id} href={rowHref(row)} className="block">
+            <Link key={row.id} href={rowHref(row)} prefetch={rowPrefetch} className="block">
               {inner}
             </Link>
           ) : (
