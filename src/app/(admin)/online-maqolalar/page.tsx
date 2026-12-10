@@ -1,3 +1,4 @@
+import { OnlineArticleImportWizard } from "./import-wizard";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -36,6 +37,7 @@ export default async function OnlineArticlesPage({ searchParams }: {
       <PageHeader
         title="Liderlar Online maqolalari"
         description="A‘zolar yuborgan va tahririyat navbatidagi maqolalar."
+        actions={hasPermission(ctx.roles, "articles.create") ? <OnlineArticleImportWizard canPublish={hasPermission(ctx.roles, "articles.edit") && hasPermission(ctx.roles, "articles.publish") && hasPermission(ctx.roles, "articles.submit") && hasPermission(ctx.roles, "candidates.view") && hasPermission(ctx.roles, "media.upload")} /> : undefined}
         breadcrumbs={[{ label: "Liderlar Online maqolalari" }]}
       />
 

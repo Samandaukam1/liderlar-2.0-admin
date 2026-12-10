@@ -25,6 +25,8 @@ import { auditEventLabel } from "@/lib/vip/audit-events";
 import { loadEditHistory, type EditHistoryResult } from "@/lib/profile-editor/review-service";
 import { EditHistoryPanel } from "@/components/admin/edit-history-panel";
 import { canRepublishDraft, STATE_TEXT, type ArticleState } from "@/lib/articles/state";
+import { OnlineArticleImportWizard } from "../../online-maqolalar/import-wizard";
+import { ArticleLog } from "../../online-maqolalar/article-log";
 import { ArticlePublicationButton } from "../../online-maqolalar/article-publication-button";
 import { CandidateMedia } from "./candidate-media";
 import { PostLinkLabel } from "./post-link-label";
@@ -115,22 +117,6 @@ export default async function CandidateDetailPage(props: {
           .order("updated_at", { ascending: false })
       : { data: null, error: null };
 
-  const { data: approvalEvents, error: approvalEventsError } =
-    onlineArticles?.length
-      ? await admin
-          .from("audit_logs")
-          .select("entity_id, created_at")
-          .eq("entity_type", "member_article")
-          .eq("action", "article.approved")
-          .in("entity_id", onlineArticles.map((article) => article.id))
-          .order("created_at", { ascending: false })
-      : { data: null, error: null };
-  const approvedAtByArticle = new Map<string, string>();
-  for (const event of approvalEvents ?? []) {
-    if (event.entity_id && !approvedAtByArticle.has(event.entity_id)) {
-      approvedAtByArticle.set(event.entity_id, event.created_at);
-    }
-  }
 
   /*
    * TARIX — IKKI MANBA.
@@ -303,6 +289,68 @@ export default async function CandidateDetailPage(props: {
 
           {tab === "articles" && (
             <div className="space-y-5">
+            {canViewOnlineArticles && (
+              <Card>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-ink">O‘zi yozgan online maqolalar <span className="ml-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">{onlineArticles?.length ?? 0}</span></h3>
+                    <p className="mt-1 text-xs text-ink-soft">Nomzod muallifligidagi Liderlar Online maqolalari</p>
+                  </div>
+                  {hasPermission(ctx.roles, "articles.create") && <OnlineArticleImportWizard
+                    buttonLabel="Yangi online maqola qo‘shish"
+                    initialAuthor={candidate.status === "published" ? { id, full_name: candidate.full_name, slug: candidate.slug, avatar_url: candidate.avatar_url, region: null, exact: true } : undefined}
+                    returnTo={`/candidates/${id}?tab=articles`}
+                    canPublish={canEditOnlineArticles && hasPermission(ctx.roles, "articles.publish") && hasPermission(ctx.roles, "articles.submit") && hasPermission(ctx.roles, "media.upload")}
+                  />}
+                </div>
+                {onlineArticlesError ? (
+                  <p role="alert" className="py-4 text-sm text-coral">Online maqolalarni yuklab bo‘lmadi. Sahifani yangilang.</p>
+                ) : !onlineArticles?.length ? (
+                  <p className="py-4 text-sm text-ink-soft">Bu nomzodning online maqolalari hali yo‘q</p>
+                ) : (
+                  <ul className="space-y-4">
+                    {onlineArticles.map((article) => (
+                      <li key={article.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <div className="border-b border-line bg-brand/[0.04] px-4 py-4">
+                        <div className="mb-3 flex items-start justify-between gap-3"><h4 className="break-words text-sm font-bold leading-relaxed text-ink">{article.title}</h4><Badge accent={article.state === "published" ? "green" : "neutral"} className="shrink-0">{STATE_TEXT[article.state as ArticleState] ?? article.state}</Badge></div>
+                        <div className="flex flex-wrap items-center gap-3">
+                        {canEditOnlineArticles && (
+                          <Link
+                            href={`/online-maqolalar/${article.id}/edit?fromCandidate=${id}`}
+                            className="inline-flex h-8 items-center justify-center gap-2 rounded-[14px] bg-gradient-to-r from-brand to-electric px-3 text-xs font-bold text-white shadow-[0_8px_24px_rgba(22,119,255,0.28)] transition duration-150 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                            aria-label={`${article.title} — tahrirlash`}
+                          >
+                            <PenLine className="h-4 w-4" aria-hidden="true" /> Tahrirlash
+                          </Link>
+                        )}
+                        {canEditOnlineArticles && canRepublishDraft(article.state, article.slug) && (
+                          <ArticlePublicationButton
+                            id={article.id}
+                            title={article.title}
+                            action="publish"
+                          />
+                        )}
+                        {canViewAudit && <ArticleLog id={article.id} title={article.title} />}
+                        {article.state === "published" && article.slug && (
+                          <a
+                            href={`${getSiteUrl()}/liderlar-online/${encodeURIComponent(article.slug)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${article.title} — saytda ko‘rish`}
+                            className="inline-flex h-8 items-center justify-center gap-2 rounded-[14px] border border-line-strong bg-card px-3 text-xs font-bold text-ink transition duration-150 hover:border-brand/50 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          >
+                            Saytda ko‘rish <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                        </div>
+                        </div>
+
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
               <Card>
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-bold text-ink">Biografik maqolalar</h3>
@@ -334,91 +382,7 @@ export default async function CandidateDetailPage(props: {
                 </ul>
               )}
             </Card>
-            {canViewOnlineArticles && (
-              <Card>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-ink">O‘zi yozgan online maqolalar <span className="ml-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">{onlineArticles?.length ?? 0}</span></h3>
-                    <p className="mt-1 text-xs text-ink-soft">Nomzod muallifligidagi Liderlar Online maqolalari</p>
-                  </div>
-                  {hasPermission(ctx.roles, "articles.create") && <Link href={`/online-maqolalar/new?candidate=${id}`} className="text-xs font-bold text-brand hover:underline">+ Yangi online maqola qo‘shish</Link>}
-                </div>
-                {onlineArticlesError ? (
-                  <p role="alert" className="py-4 text-sm text-coral">Online maqolalarni yuklab bo‘lmadi. Sahifani yangilang.</p>
-                ) : !onlineArticles?.length ? (
-                  <p className="py-4 text-sm text-ink-soft">Bu nomzodning online maqolalari hali yo‘q</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {onlineArticles.map((article) => (
-                      <li key={article.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
-                        <div className="border-b border-line bg-brand/[0.04] px-4 py-4">
-                        <h4 className="mb-3 break-words text-sm font-bold leading-relaxed text-ink">{article.title}</h4>
-                        <div className="flex flex-wrap items-center gap-3">
-                        <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink">
-                          {STATE_TEXT[article.state as ArticleState] ?? article.state}
-                        </span>
-                        {canEditOnlineArticles && (
-                          <Link
-                            href={`/online-maqolalar/${article.id}/edit`}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand to-electric px-3 text-xs font-bold text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                            aria-label={`${article.title} — tahrirlash`}
-                          >
-                            <PenLine className="h-4 w-4" aria-hidden="true" /> Tahrirlash
-                          </Link>
-                        )}
-                        {canEditOnlineArticles && (article.state === "published" || canRepublishDraft(article.state, article.slug)) && (
-                          <ArticlePublicationButton
-                            id={article.id}
-                            title={article.title}
-                            action={article.state === "published" ? "unpublish" : "publish"}
-                          />
-                        )}
-                        {article.state === "published" && article.slug && (
-                          <a
-                            href={`${getSiteUrl()}/liderlar-online/${encodeURIComponent(article.slug)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`${article.title} — saytda ko‘rish`}
-                            className="inline-flex min-h-10 items-center gap-1 text-xs font-bold text-brand hover:underline"
-                          >
-                            Saytda ko‘rish <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          </a>
-                        )}
-                        </div>
-                        </div>
-                        <div className="px-4 py-4">
-                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Maqola sanalari · Toshkent vaqti</p>
-                        <dl className="grid w-full grid-cols-1 gap-x-5 gap-y-3 text-xs sm:grid-cols-2">
-                          {[
-                            ["Yaratilgan", formatDate(article.created_at, true)],
-                            ["Yuborilgan", formatDate(article.submitted_at, true)],
-                            ["Tasdiqlangan", approvedAtByArticle.has(article.id)
-                              ? formatDate(approvedAtByArticle.get(article.id), true)
-                              : article.state === "approved" && article.reviewed_at
-                                ? formatDate(article.reviewed_at, true)
-                                : approvalEventsError ? "Yuklab bo‘lmadi" : "Qayd etilmagan"],
-                            ["Oxirgi ko‘rib chiqish", formatDate(article.reviewed_at, true)],
-                            ["Nashr qilingan", formatDate(article.published_at, true)],
-                            ["Oxirgi yangilanish", formatDate(article.updated_at, true)],
-                          ].map(([label, value]) => (
-                            <div key={label}>
-                              <dt className="text-ink-soft">{label}</dt>
-                              <dd className="mt-0.5 font-medium text-ink">{value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                        {article.review_note && (
-                          <p className="mt-4 w-full whitespace-pre-wrap break-words rounded-lg border border-brand/15 bg-brand/5 p-3 text-xs text-ink-soft">
-                            <span className="font-semibold text-ink">Tahririyat izohi: </span>{article.review_note}
-                          </p>
-                        )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            )}
+
             </div>
           )}
 

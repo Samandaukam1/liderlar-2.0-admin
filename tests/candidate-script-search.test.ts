@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { candidateMatchesSearch, findCandidateSearchPage, findScriptSearchMatches } from "../src/lib/candidate-script-search.ts";
+import { candidateMatchesSearch, findCandidateSearchPage, findScriptSearchMatches, loadSearchBatches } from "../src/lib/candidate-script-search.ts";
 
 const row = (id: string, full_name: string, slug = "profile-" + id) => ({ id, full_name, slug });
 
@@ -73,4 +73,19 @@ test("intakes without slugs and multiple posts by one candidate retain their own
   ];
   const result = await findScriptSearchMatches("G'ulom", async () => ({ data: records, count: records.length, error: null }));
   assert.deepEqual(result.map((record) => record.id), ["post-1", "post-2", "intake-1"]);
+});
+
+
+test("name loading keeps every row in order and limits concurrent requests to four", async () => {
+  const records = Array.from({ length: 5599 }, (_, id) => ({ id, full_name: `Author ${id}` }));
+  let active = 0, peak = 0, calls = 0;
+  const loaded = await loadSearchBatches(async (from, to) => {
+    active++; calls++; peak = Math.max(peak, active);
+    await Promise.resolve();
+    active--;
+    return { data: records.slice(from, to + 1), count: from === 0 ? records.length : null, error: null };
+  });
+  assert.deepEqual(loaded, records);
+  assert.equal(peak, 4);
+  assert.equal(calls, 12);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { RotateCcw, Send } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/primitives";
@@ -8,8 +9,9 @@ import { useToast } from "@/components/ui/toast";
 import { runEditorialAction } from "./actions";
 
 /** Nashr holatini almashtirishdan oldin tasdiqlash oynasini ko‘rsatadi. */
-export function ArticlePublicationButton({ id, title, action }: {
+export function ArticlePublicationButton({ id, title, action, disabled = false, onBusyChange, onSuccess }: {
   id: string; title: string; action: "publish" | "unpublish";
+  disabled?: boolean; onBusyChange?: (busy: boolean) => void; onSuccess?: () => void;
 }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -31,7 +33,9 @@ export function ArticlePublicationButton({ id, title, action }: {
           return;
         }
         setOpen(false);
+        onBusyChange?.(false);
         toast("success", success);
+        onSuccess?.();
       } catch {
         toast("error", failure);
       }
@@ -40,22 +44,22 @@ export function ArticlePublicationButton({ id, title, action }: {
 
   return (
     <>
-      <Button type="button" variant={publishing ? "primary" : "secondary"} size="sm" disabled={pending} onClick={() => setOpen(true)}>
+      <Button type="button" variant={publishing ? "success" : "danger"} size={publishing ? "sm" : "md"} disabled={pending || disabled} onClick={() => { setOpen(true); onBusyChange?.(true); }}>
         <Icon className="h-4 w-4" aria-hidden="true" />
         {label}
       </Button>
-      <ConfirmDialog
+      {open && createPortal(<ConfirmDialog
         title={publishing ? "Maqolani qayta nashr qilish" : "Maqolani qoralamaga qaytarish"}
         description={publishing
           ? `“${title}” Liderlar Online’da avvalgi manzili bilan qayta chiqadi.`
           : `“${title}” saytdagi nashrdan olinadi. Maqola matni qoralamada saqlanadi.`}
         confirmLabel={label}
         open={open}
-        onClose={() => { if (!pending) setOpen(false); }}
+        onClose={() => { if (!pending) { setOpen(false); onBusyChange?.(false); } }}
         onConfirm={confirm}
         loading={pending}
         danger={!publishing}
-      />
+      />, document.body)}
     </>
   );
 }

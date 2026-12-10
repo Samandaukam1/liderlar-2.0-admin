@@ -37,6 +37,7 @@ export function AdminTopbar({
   const createLinks = [
     permSet.has("candidates.create") && { href: "/candidates/new", label: "Yangi nomzod" },
     permSet.has("articles.create") && { href: "/articles/new", label: "Yangi maqola" },
+    permSet.has("articles.create") && { href: "/online-maqolalar/nashrda?new=1", label: "Yangi Liderlar Online maqolasi" },
     permSet.has("podcasts.manage") && { href: "/podcasts?new=1", label: "Yangi podcast" },
     permSet.has("tokens.manage") && { href: "/monthly-links?new=1", label: "Oylik havola" },
   ].filter(Boolean) as Array<{ href: string; label: string }>;
@@ -76,13 +77,14 @@ export function AdminTopbar({
                   exit={{ opacity: 0, y: 4, scale: 0.98 }}
                   transition={{ duration: 0.16 }}
                   role="menu"
-                  className="absolute right-0 top-12 w-52 overflow-hidden rounded-[18px] border border-line bg-card p-1.5 shadow-pop"
+                  className="absolute right-0 top-12 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[18px] border border-line bg-card p-1.5 shadow-pop"
                 >
                   {createLinks.map((l) => (
                     <Link
                       key={l.href}
                       href={l.href}
                       role="menuitem"
+                      onClick={() => setCreateOpen(false)}
                       className="block rounded-[12px] px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand/8 hover:text-brand"
                     >
                       {l.label}

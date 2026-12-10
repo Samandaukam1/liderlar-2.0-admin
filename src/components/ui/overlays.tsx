@@ -23,12 +23,16 @@ export function Modal({
   title,
   children,
   wide = false,
+  footer,
+  headerContent,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   wide?: boolean;
+  footer?: ReactNode;
+  headerContent?: ReactNode;
 }) {
   useEscape(open, onClose);
   return (
@@ -53,11 +57,12 @@ export function Modal({
             aria-modal="true"
             aria-label={title}
             className={cn(
-              "max-h-[90vh] w-full overflow-y-auto rounded-panel border border-line bg-card p-6 shadow-pop",
+              "max-h-[90dvh] w-full rounded-panel border border-line bg-card p-6 shadow-pop",
               wide ? "max-w-3xl" : "max-w-lg",
+              footer ? "flex flex-col overflow-hidden" : "overflow-y-auto",
             )}
           >
-            <div className="mb-4 flex items-center justify-between gap-4">
+            <div className="mb-4 flex shrink-0 items-center justify-between gap-4">
               <h2 className="font-display text-xl font-semibold uppercase tracking-wide text-ink">
                 {title}
               </h2>
@@ -69,7 +74,8 @@ export function Modal({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {children}
+            {headerContent && <div className="shrink-0 bg-card pb-3">{headerContent}</div>}
+            {footer ? <><div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div><div className="shrink-0 border-t border-line bg-card pt-4">{footer}</div></> : children}
           </motion.div>
         </motion.div>
       )}

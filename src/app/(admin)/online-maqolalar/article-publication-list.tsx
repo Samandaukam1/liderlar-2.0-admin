@@ -1,3 +1,6 @@
+import { ArticleCopyLink } from "./article-copy-link";
+import { resolvePublicWebUrl } from "@/lib/post-studio/site-origin";
+import { OnlineArticleImportWizard } from "./import-wizard";
 import Link from "next/link";
 import Image from "next/image";
 import { ImageIcon, PenLine } from "lucide-react";
@@ -38,6 +41,7 @@ const LISTS = {
 type PublicationListArticle = {
   id: string;
   title: string;
+  slug: string | null;
   hero_url: string | null;
   hero_alt: string | null;
   list_date: string | null;
@@ -51,15 +55,17 @@ export async function ArticlePublicationList({ state, searchParams }: {
 }) {
   const list = LISTS[state];
   const ctx = await requirePermission("articles.view");
+  const publicSiteUrl = state === "published" ? await resolvePublicWebUrl() : null;
   const canEdit = hasPermission(ctx.roles, "articles.edit");
-  const params = parseListParams(await searchParams);
+  const rawParams = await searchParams;
+  const params = parseListParams(rawParams);
   const { page, from, to } = getArticlePageRange(params.page);
   const q = params.q.slice(0, ARTICLE_SEARCH_MAX_LENGTH);
   const search = getArticleSearch(q);
   const db = createSupabaseAdminClient();
   let query = db.from("member_articles")
     .select(
-      `id, title, hero_url, hero_alt, list_date:${list.dateField}, candidates(full_name)${search ? ", matching_author:candidates()" : ""}`,
+      `id, title, slug, hero_url, hero_alt, list_date:${list.dateField}, candidates(full_name)${search ? ", matching_author:candidates()" : ""}`,
       { count: "exact" },
     )
     .eq("state", state);
@@ -88,6 +94,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
       <PageHeader
         title={list.title}
         description={list.description}
+        actions={hasPermission(ctx.roles, "articles.create") ? <OnlineArticleImportWizard key={rawParams.new === "1" ? "auto" : "manual"} autoOpen={rawParams.new === "1"} canPublish={hasPermission(ctx.roles, "articles.edit") && hasPermission(ctx.roles, "articles.publish") && hasPermission(ctx.roles, "articles.submit") && hasPermission(ctx.roles, "candidates.view") && hasPermission(ctx.roles, "media.upload")} /> : undefined}
         breadcrumbs={[
           { label: "Liderlar Online maqolalari", href: "/online-maqolalar" },
           { label: list.label },
@@ -127,13 +134,16 @@ export async function ArticlePublicationList({ state, searchParams }: {
                       </p>
                     </div>
                   </div>
-                  {canEdit && (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Link href={`/online-maqolalar/${article.id}/edit`} prefetch={false} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand hover:underline" aria-label={`${article.title} — tahrirlash`}>
+                  {(canEdit || state === "published" && article.slug) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canEdit && <>
+                      <Link href={`/online-maqolalar/${article.id}/edit`} prefetch={false} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-[14px] border border-brand/30 bg-brand/10 px-3 py-2 text-xs font-bold text-brand transition hover:border-brand/60 hover:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" aria-label={`${article.title} — tahrirlash`}>
                         <PenLine className="h-4 w-4" aria-hidden="true" />
                         Tahrirlash
                       </Link>
-                      <ArticlePublicationButton id={article.id} title={article.title} action={state === "draft" ? "publish" : "unpublish"} />
+                      {state === "draft" && <ArticlePublicationButton id={article.id} title={article.title} action="publish" />}
+                      </>}
+                      {publicSiteUrl && article.slug && <ArticleCopyLink url={`${publicSiteUrl}/liderlar-online/${encodeURIComponent(article.slug)}`} />}
                     </div>
                   )}
                 </li>

@@ -59,6 +59,13 @@ export async function findScriptSearchMatches<T extends ScriptSearchRow>(
   query: string,
   loadBatch: (from: number, to: number) => PromiseLike<SearchBatch<T>>,
 ): Promise<T[]> {
+  return (await loadSearchBatches(loadBatch)).filter(row => candidateMatchesSearch(row, query));
+}
+
+/** Load names in batches of 500 with at most four database requests in flight. */
+export async function loadSearchBatches<T>(
+  loadBatch: (from: number, to: number) => PromiseLike<SearchBatch<T>>,
+): Promise<T[]> {
   const first = await loadBatch(0, BATCH_SIZE - 1);
   if (first.error) throw new Error(first.error.message);
   const rows = first.data ?? [];
@@ -73,7 +80,7 @@ export async function findScriptSearchMatches<T extends ScriptSearchRow>(
     }
   }
 
-  return rows.filter((row) => candidateMatchesSearch(row, query));
+  return rows;
 }
 
 export async function findCandidateSearchPage(
