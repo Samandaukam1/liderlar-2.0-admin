@@ -123,6 +123,7 @@ export default async function CandidatesPage(props: {
       />
 
       <DataTableToolbar
+        allowClipboardPaste
         searchPlaceholder="Ism yoki slug bo‘yicha qidirish…"
         filters={[
           {

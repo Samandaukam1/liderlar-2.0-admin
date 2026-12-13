@@ -1,3 +1,4 @@
+import { getOnlineArticlePrompt } from "@/lib/articles/import-prompt";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { hasPermission } from "@/lib/permissions";
@@ -9,6 +10,7 @@ import { OnlineArticleEditWizard } from "../../edit-wizard";
 /** Tahrirlash ruxsatini tekshiradi va forma uchun maqolaning joriy versiyasini yuklaydi. */
 export default async function MemberArticleEditPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fromCandidate?: string | string[] }> }) {
   const ctx = await requirePermission("articles.edit");
+  const articlePrompt = await getOnlineArticlePrompt();
   const { id } = await params;
   const { fromCandidate } = await searchParams;
   const returnTo = typeof fromCandidate === "string" && isUuid(fromCandidate) ? `/candidates/${fromCandidate}?tab=articles` : "/online-maqolalar/nashrda";
@@ -30,7 +32,7 @@ export default async function MemberArticleEditPage({ params, searchParams }: { 
         { label: "Nomzod maqolalari", href: `/candidates/${data.candidate_id}?tab=articles` },
         { label: data.title },
       ]} />
-      <OnlineArticleEditWizard key={data.id} returnTo={returnTo} article={data} author={{ ...candidate, region: null, exact: true }} hiddenSummary={revision?.excerpt} canUpload={hasPermission(ctx.roles, "media.upload")} canPublish={hasPermission(ctx.roles, "articles.publish")} />
+      <OnlineArticleEditWizard key={data.id} articlePrompt={articlePrompt} returnTo={returnTo} article={data} author={{ ...candidate, region: null, exact: true }} hiddenSummary={revision?.excerpt} canUpload={hasPermission(ctx.roles, "media.upload")} canPublish={hasPermission(ctx.roles, "articles.publish")} />
     </>
   );
 }

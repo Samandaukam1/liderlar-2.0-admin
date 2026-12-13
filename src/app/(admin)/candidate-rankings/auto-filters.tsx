@@ -63,6 +63,7 @@ export function AutoRankingFilters({ children }: { children: ReactNode }) {
       if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = false;
       else field.value = defaults[field.name] ?? "";
     }
+    form.current?.dispatchEvent(new Event("ranking-filters-cleared"));
     startTransition(() => router.replace(pathname, { scroll: false }));
   }
 

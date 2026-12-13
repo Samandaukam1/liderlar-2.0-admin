@@ -5,7 +5,7 @@ import { POST_STATUSES, POST_STATUS_LABELS } from "@/lib/post-studio/types";
 
 export function PostListFilters() {
   return (
-    <DataTableToolbar
+    <DataTableToolbar allowClipboardPaste
       searchPlaceholder="Nomzod ismi yoki slug bo‘yicha qidirish…"
       filters={[
         {

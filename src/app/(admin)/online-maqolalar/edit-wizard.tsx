@@ -19,8 +19,8 @@ import { EditArticlePreview } from "./edit-preview";
 const tabs = ["Ko‘rish va tahrirlash", "Muallif", "JSON bilan to‘liq tahrirlash"];
 type Banner = { file: File; url: string; width: number; height: number };
 
-export function OnlineArticleEditWizard({ article, author: initialAuthor, hiddenSummary, canUpload, canPublish, returnTo }: {
-  article: EditableArticle; author: ImportAuthor; hiddenSummary?: string | null; canUpload: boolean; canPublish: boolean; returnTo: string;
+export function OnlineArticleEditWizard({ article, author: initialAuthor, hiddenSummary, canUpload, canPublish, returnTo, articlePrompt = ONLINE_ARTICLE_IMPORT_PROMPT }: {
+  article: EditableArticle; author: ImportAuthor; hiddenSummary?: string | null; canUpload: boolean; canPublish: boolean; returnTo: string; articlePrompt?: string;
 }) {
   const { toast } = useToast();
   const router = useRouter();
@@ -143,7 +143,7 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
           {tab === 2 && <><p className="text-sm text-ink-soft">Matndagi muallif: {document.author_name}. Tanlangan profil: <b>{author.full_name}</b>. Muallifni faqat kerak bo‘lsa almashtiring.</p><div className="flex gap-2"><Input aria-label="Muallifni qidirish" value={query} onChange={e => { setQuery(e.target.value); searchVersion.current++; setSearching(false); setSearched(false); setAuthors([]); }} /><Button type="button" variant="secondary" onClick={search} disabled={searching}>Qidirish</Button></div>{searching && <p role="status">Qidirilmoqda…</p>}{searched && !authors.length && <p>Nomzod topilmadi. Ismni tekshiring.</p>}{authors.map(item => <button type="button" key={item.id} aria-pressed={author.id === item.id} className={`block w-full rounded-xl border p-3 text-left text-sm ${author.id === item.id ? "border-brand text-brand" : "border-line"}`} onClick={() => setAuthor(item)}>{item.full_name} · /{item.slug}</button>)}</>}
           {tab === 3 && <>
             <p className="text-sm text-ink-soft">JSON orqali sarlavha, qisqa tavsif va maqola matnini to‘liq almashtiring. Muallif profilini “Muallif” bo‘limida alohida tanlang.</p>
-            <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => copy(JSON.stringify(document, null, 2))}><Copy className="h-4 w-4" />Maqola JSON’ini nusxalash</Button><Button type="button" variant="secondary" onClick={() => copy(ONLINE_ARTICLE_IMPORT_PROMPT)}>Promptni nusxalash</Button></div>
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => copy(JSON.stringify(document, null, 2))}><Copy className="h-4 w-4" />Maqola JSON’ini nusxalash</Button><Button type="button" variant="secondary" onClick={() => copy(articlePrompt)}>Promptni nusxalash</Button></div>
             <label className="block text-sm font-bold">Maqola JSON’i<Textarea className="my-3 font-mono text-xs" rows={18} value={json} maxLength={1000000} onChange={e => { setJson(e.target.value); setJsonDirty(true); }} /></label>
             <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => { try { const result = editDocumentSchema.safeParse(JSON.parse(json.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, ""))); if (!result.success) { setError(result.error.issues[0]?.message ?? "JSON noto‘g‘ri."); return; } setDocument(result.data); setJsonDirty(false); setQuery(result.data.author_name); setError(null); toast("success", "JSON yuklandi. Muallif profilini alohida tekshiring."); } catch { setError("JSON formatini tekshiring."); } }}>JSON’ni qo‘llash</Button><Button type="button" variant="secondary" onClick={() => { setJson(JSON.stringify(document, null, 2)); setJsonDirty(false); setError(null); }}>JSON o‘zgarishlarini bekor qilish</Button></div>
           </>}

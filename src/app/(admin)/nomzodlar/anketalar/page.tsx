@@ -230,7 +230,7 @@ export default async function IntakesPipelinePage(props: {
 
       {/* Search */}
       <CreatedDateFilter />
-      <DataTableToolbar key={tab.key} searchPlaceholder="Ism bo‘yicha qidirish…" />
+      <DataTableToolbar allowClipboardPaste key={tab.key} searchPlaceholder="Ism bo‘yicha qidirish…" />
 
       <DataTable
         columns={columns}

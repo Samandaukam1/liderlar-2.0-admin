@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { requireAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { MobileNavigationProvider } from "@/components/admin/mobile-navigation";
 import { AdminSidebar } from "@/components/admin/sidebar";
 import { AdminTopbar } from "@/components/admin/topbar";
 import { signOutAction } from "@/lib/actions/auth";
@@ -36,6 +37,7 @@ export default async function AdminLayout({
 
   return (
     <AdminTheme initialTheme={initialTheme} cookieName={themeCookie}>
+      <MobileNavigationProvider>
       <AdminSidebar
         fullName={ctx.fullName}
         email={ctx.email}
@@ -47,8 +49,6 @@ export default async function AdminLayout({
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminTopbar
-          fullName={ctx.fullName}
-          avatarUrl={ctx.avatarUrl}
           permissions={permissions}
           unreadCount={unreadCount}
         />
@@ -66,6 +66,7 @@ export default async function AdminLayout({
           </a>
         </footer>
       </div>
+      </MobileNavigationProvider>
     </AdminTheme>
   );
 }

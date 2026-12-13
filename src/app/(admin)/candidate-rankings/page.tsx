@@ -1,3 +1,4 @@
+import { RankingSearchInput } from "./search-input";
 import { Trophy } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -50,7 +51,7 @@ export default async function CandidateRankingsPage({ searchParams }: { searchPa
     <PageHeader title="Nomzodlar Reytingi" description="Nashr etilgan nomzodlarni ball, hudud va qo‘shilgan sana bo‘yicha saralang." breadcrumbs={[{ label: "Nomzodlar Reytingi" }]} actions={hasPermission(ctx.roles, "export.run") && !failed ? <RankingExportButton key={exportParams.toString()} href={`/api/export/candidate-rankings-txt?${exportParams}`} /> : undefined} />
     <AutoRankingFilters>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs font-semibold text-ink-soft">Qidirish<input className={inputClass} type="search" name="q" defaultValue={filters.q} maxLength={200} placeholder="Ism-familiya yoki slug…" /></label>
+        <label className="text-xs font-semibold text-ink-soft">Qidirish<RankingSearchInput className={inputClass} initialValue={filters.q} /></label>
         <label className="text-xs font-semibold text-ink-soft">Saralash<select className={inputClass} name="sort" defaultValue={filters.sort}>{CANDIDATE_RANKING_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label className="text-xs font-semibold text-ink-soft">Hudud<select className={inputClass} name="region" defaultValue={filters.region}><option value="">Barcha hududlar</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</select></label>
         <label className="text-xs font-semibold text-ink-soft">Ballar teng bo‘lganda<select className={inputClass} name="dateOrder" defaultValue={filters.dateOrder}><option value="newest">Yangilar tepada</option><option value="oldest">Eskilar tepada</option></select></label>

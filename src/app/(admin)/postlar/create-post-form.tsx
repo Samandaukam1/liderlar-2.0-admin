@@ -32,6 +32,7 @@ const STEPS = [
 
 export function CreatePostForm() {
   const router = useRouter();
+  const [expanded, setExpanded] = useState(false);
   const [candidateId, setCandidateId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,6 +75,8 @@ export function CreatePostForm() {
 
   const current = STEPS[step];
 
+  if (!expanded) return <Button type="button" size="sm" onClick={() => setExpanded(true)}><Plus className="h-3.5 w-3.5" />Post yaratish</Button>;
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -82,6 +85,7 @@ export function CreatePostForm() {
           {pending ? null : <Plus className="h-3.5 w-3.5" />}
           {pending ? `${current.at}% — ${current.label}` : "Post yaratish"}
         </Button>
+        <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => { setExpanded(false); setCandidateId(""); setError(null); setNotice(null); setStep(0); }}><X className="h-3.5 w-3.5" />Yopish</Button>
         {error ? <span className="text-xs text-[#c43d3d]">{error}</span> : null}
       </div>
 
@@ -231,6 +235,7 @@ function CandidatePicker({
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
       )}
       <Input
+        autoFocus
         type="text"
         role="combobox"
         aria-label="Nomzodni qidiring"

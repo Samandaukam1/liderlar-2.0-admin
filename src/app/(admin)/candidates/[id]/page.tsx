@@ -1,3 +1,4 @@
+import { getOnlineArticlePrompt } from "@/lib/articles/import-prompt";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, PenLine, QrCode } from "lucide-react";
@@ -106,6 +107,7 @@ export default async function CandidateDetailPage(props: {
           .order("updated_at", { ascending: false })
       : { data: null };
 
+  const articlePrompt = tab === "articles" ? await getOnlineArticlePrompt() : undefined;
   const canViewOnlineArticles = hasPermission(ctx.roles, "articles.view");
   const canEditOnlineArticles = hasPermission(ctx.roles, "articles.edit");
   const { data: onlineArticles, error: onlineArticlesError } =
@@ -297,6 +299,7 @@ export default async function CandidateDetailPage(props: {
                     <p className="mt-1 text-xs text-ink-soft">Nomzod muallifligidagi Liderlar Online maqolalari</p>
                   </div>
                   {hasPermission(ctx.roles, "articles.create") && <OnlineArticleImportWizard
+                    articlePrompt={articlePrompt}
                     buttonLabel="Yangi online maqola qo‘shish"
                     initialAuthor={candidate.status === "published" ? { id, full_name: candidate.full_name, slug: candidate.slug, avatar_url: candidate.avatar_url, region: null, exact: true } : undefined}
                     returnTo={`/candidates/${id}?tab=articles`}

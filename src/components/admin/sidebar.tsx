@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useMobileNavigation } from "./mobile-navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronsLeft,
   ChevronsRight,
   LogOut,
-  Menu,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -101,7 +101,7 @@ function Profile({
   signOutAction,
 }: SidebarProps & { collapsed: boolean }) {
   return (
-    <div className="border-t border-white/10 p-3">
+    <div className="shrink-0 border-t border-white/10 p-3">
       <div className={cn("flex items-center gap-3", collapsed && "justify-center")}>
         <Avatar name={fullName} src={avatarUrl} size={34} />
         {!collapsed && (
@@ -132,9 +132,9 @@ function Profile({
   );
 }
 
-function Logo({ collapsed, logoUrl }: { collapsed: boolean; logoUrl: string | null }) {
+function Logo({ collapsed, logoUrl, onNavigate }: { collapsed: boolean; logoUrl: string | null; onNavigate?: () => void }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5 px-5 py-5">
+    <Link href="/" onClick={onNavigate} className="flex items-center gap-2.5 px-5 py-5">
       {logoUrl ? (
         // Oddiy <img>: manba Supabase Storage'da va loyihada next/image
         // uchun remotePatterns sozlanmagan (media kutubxonasi ham
@@ -166,19 +166,31 @@ function Logo({ collapsed, logoUrl }: { collapsed: boolean; logoUrl: string | nu
 
 export function AdminSidebar(props: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { open: mobileOpen, setOpen: setMobileOpen } = useMobileNavigation();
+  const drawer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawer.current?.querySelector<HTMLButtonElement>('button[aria-label="Yopish"]')?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); setMobileOpen(false); }
+    };
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const resize = () => { if (desktop.matches) setMobileOpen(false); };
+    resize();
+    document.addEventListener("keydown", escape);
+    desktop.addEventListener("change", resize);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener("keydown", escape);
+      desktop.removeEventListener("change", resize);
+      document.getElementById("admin-mobile-menu-trigger")?.focus({ preventScroll: true });
+    };
+  }, [mobileOpen, setMobileOpen]);
 
   return (
     <>
-      {/* Mobile trigger */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        aria-label="Menyuni ochish"
-        className="fixed bottom-5 left-5 z-[60] flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-deep text-white shadow-pop lg:hidden"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
-
       {/* Desktop sidebar */}
       <motion.aside
         animate={{ width: collapsed ? 76 : 264 }}
@@ -220,10 +232,23 @@ export function AdminSidebar(props: SidebarProps) {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-full w-[280px] flex-col bg-navy-sidebar"
+              ref={drawer}
+              id="admin-mobile-sidebar"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Asosiy menyu"
+              onKeyDown={event => {
+                if (event.key !== "Tab") return;
+                const items = drawer.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]');
+                if (!items?.length) return;
+                const first = items[0], last = items[items.length - 1];
+                if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+                else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+              }}
+              className="mr-auto flex h-[100dvh] w-[300px] max-w-[calc(100vw-2rem)] flex-col bg-navy-sidebar pb-[env(safe-area-inset-bottom)] shadow-pop"
             >
               <div className="flex items-center justify-between pr-3">
-                <Logo collapsed={false} logoUrl={props.logoUrl} />
+                <Logo collapsed={false} logoUrl={props.logoUrl} onNavigate={() => setMobileOpen(false)} />
                 <button
                   onClick={() => setMobileOpen(false)}
                   aria-label="Yopish"

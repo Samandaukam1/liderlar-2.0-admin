@@ -17,7 +17,7 @@ import { ImportArticlePreview } from "./import-preview";
 type Banner = { file: File; url: string; width: number; height: number };
 const steps = ["Prompt", "JSON va banner", "Muallif", "Ko‘rish va nashr"];
 
-export function OnlineArticleImportWizard({ canPublish, initialAuthor, returnTo = "/online-maqolalar/nashrda", buttonLabel = "Yangi maqola qo‘shish", autoOpen = false }: { canPublish: boolean; initialAuthor?: ImportAuthor; returnTo?: string; buttonLabel?: string; autoOpen?: boolean }) {
+export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_ARTICLE_IMPORT_PROMPT, initialAuthor, returnTo = "/online-maqolalar/nashrda", buttonLabel = "Yangi maqola qo‘shish", autoOpen = false }: { canPublish: boolean; articlePrompt?: string; initialAuthor?: ImportAuthor; returnTo?: string; buttonLabel?: string; autoOpen?: boolean }) {
   const { toast } = useToast();
   const router = useRouter();
   const draftKey = initialAuthor ? `${IMPORT_DRAFT_KEY}:${initialAuthor.id}` : IMPORT_DRAFT_KEY;
@@ -96,7 +96,7 @@ export function OnlineArticleImportWizard({ canPublish, initialAuthor, returnTo 
   async function copyPrompt() {
     if (copying.current) return;
     copying.current = true;
-    try { await navigator.clipboard.writeText(ONLINE_ARTICLE_IMPORT_PROMPT); toast("success", "Prompt nusxalandi"); }
+    try { await navigator.clipboard.writeText(articlePrompt); toast("success", "Prompt nusxalandi"); }
     catch { toast("error", "Promptni nusxalab bo‘lmadi", "Matnni qo‘lda belgilab nusxalashingiz mumkin."); }
     finally { copying.current = false; }
   }
@@ -220,7 +220,7 @@ export function OnlineArticleImportWizard({ canPublish, initialAuthor, returnTo 
           {step === 1 && <>
             <p className="text-sm leading-6 text-ink-soft">Promptni nusxalang va nomzodning DOCX maqolasi bilan birga AI chatga bering. Tayyor JSON va alohida 16:9 bannerni 2-bosqichga olib o‘ting.</p>
             <div className="flex justify-end"><Button type="button" variant="secondary" size="sm" onClick={copyPrompt}><Copy className="h-4 w-4" />Nusxa olish</Button></div>
-            <pre tabIndex={0} className="max-h-[40vh] select-text overflow-y-auto whitespace-pre-wrap break-words rounded-field border border-line bg-surface p-4 text-xs leading-6 text-ink">{ONLINE_ARTICLE_IMPORT_PROMPT}</pre>
+            <pre tabIndex={0} className="max-h-[40vh] select-text overflow-y-auto whitespace-pre-wrap break-words rounded-field border border-line bg-surface p-4 text-xs leading-6 text-ink">{articlePrompt}</pre>
             <p className="text-xs text-ink-soft">Oynani yopib ochganda qoralama saqlanadi. Sahifani yangilasangiz, bannerni qayta tanlash kerak.</p>
           </>}
           {step === 2 && <>

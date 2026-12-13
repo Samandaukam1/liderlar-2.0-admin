@@ -1,3 +1,4 @@
+import { getOnlineArticlePrompt } from "@/lib/articles/import-prompt";
 import { ArticleCopyLink } from "./article-copy-link";
 import { resolvePublicWebUrl } from "@/lib/post-studio/site-origin";
 import { OnlineArticleImportWizard } from "./import-wizard";
@@ -55,6 +56,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
 }) {
   const list = LISTS[state];
   const ctx = await requirePermission("articles.view");
+  const articlePrompt = await getOnlineArticlePrompt();
   const publicSiteUrl = state === "published" ? await resolvePublicWebUrl() : null;
   const canEdit = hasPermission(ctx.roles, "articles.edit");
   const rawParams = await searchParams;
@@ -94,7 +96,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
       <PageHeader
         title={list.title}
         description={list.description}
-        actions={hasPermission(ctx.roles, "articles.create") ? <OnlineArticleImportWizard key={rawParams.new === "1" ? "auto" : "manual"} autoOpen={rawParams.new === "1"} canPublish={hasPermission(ctx.roles, "articles.edit") && hasPermission(ctx.roles, "articles.publish") && hasPermission(ctx.roles, "articles.submit") && hasPermission(ctx.roles, "candidates.view") && hasPermission(ctx.roles, "media.upload")} /> : undefined}
+        actions={hasPermission(ctx.roles, "articles.create") ? <OnlineArticleImportWizard articlePrompt={articlePrompt} key={rawParams.new === "1" ? "auto" : "manual"} autoOpen={rawParams.new === "1"} canPublish={hasPermission(ctx.roles, "articles.edit") && hasPermission(ctx.roles, "articles.publish") && hasPermission(ctx.roles, "articles.submit") && hasPermission(ctx.roles, "candidates.view") && hasPermission(ctx.roles, "media.upload")} /> : undefined}
         breadcrumbs={[
           { label: "Liderlar Online maqolalari", href: "/online-maqolalar" },
           { label: list.label },
