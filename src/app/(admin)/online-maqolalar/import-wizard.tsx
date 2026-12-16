@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, LoaderCircle, Plus, Search } from "lucide-react";
 import { Modal } from "@/components/ui/overlays";
 import { Button, Input, Textarea } from "@/components/ui/primitives";
@@ -11,6 +11,8 @@ import { uploadToBucket } from "@/lib/upload-client";
 import { validateUpload } from "@/lib/upload-rules";
 import { IMPORT_DRAFT_KEY, ONLINE_ARTICLE_IMPORT_PROMPT, importDocumentSchema, parseImportDocument, isWideBanner, type ImportAuthor, type ImportDocument } from "@/lib/articles/import-document";
 import { findImportAuthors, publishImportedArticle } from "./import-actions";
+import { ArticleImages } from "./article-images";
+import { mediaDocumentError } from "@/lib/articles/media-document";
 import { BannerUpload } from "./banner-upload";
 import { ImportArticlePreview } from "./import-preview";
 
@@ -24,6 +26,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
   const [open, setOpen] = useState(autoOpen);
   const [step, setStep] = useState(1);
   const [rawJson, setRawJson] = useState("");
+  const parsedDraft = useMemo(() => parseImportDocument(rawJson), [rawJson]);
   const [summary, setSummary] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(true);
   const [document, setDocument] = useState<ImportDocument | null>(null);
@@ -34,6 +37,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
   const [pending, setPending] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [readingBanner, setReadingBanner] = useState(false);
   const [reviewed, setReviewed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +80,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
     setOpen(true);
   }
   function close() {
-    if (pending) return;
+    if (pending || mediaBusy) return;
     if (published) {
       fresh();
       router.replace(returnTo);
@@ -153,6 +157,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
     finally { if (version === searchVersion.current) setSearching(false); }
   }
   function next() {
+    if (mediaBusy) return;
     setError(null);
     if (step === 1) { setStep(2); return; }
     if (step === 2) {
@@ -174,6 +179,8 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
   }
   async function publish() {
     if (inFlight.current || !document || !author || !banner || !reviewed || !canPublish) return;
+    const mediaError = mediaDocumentError(document, true);
+    if (mediaError || mediaBusy) { setError(mediaError); return; }
     inFlight.current = true; setPending(true); setError(null);
     try {
       let url = uploaded.current?.file === banner.file && uploaded.current.author === author.id ? uploaded.current.url : null;
@@ -199,8 +206,8 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
   const footer = !published ? <div className="space-y-3">
         {error && <p role="alert" className="rounded-xl border border-coral/40 bg-coral/5 p-3 text-sm text-coral">{error}</p>}
         <div className="flex flex-wrap justify-between gap-3">
-          <Button type="button" variant="secondary" disabled={pending || step === 1} onClick={() => { setStep(step - 1); setError(null); }}>Orqaga</Button>
-          {step < 4 ? <Button type="button" onClick={next} disabled={pending || readingBanner || (step === 3 && (!author || searching))}>Keyingi bosqich</Button> : <Button type="button" variant="success" onClick={publish} disabled={pending || !reviewed || !canPublish}>{pending && <LoaderCircle className="h-4 w-4 animate-spin" />}{pending ? "Nashr qilinmoqda…" : "Nashr qilish"}</Button>}
+          <Button type="button" variant="secondary" disabled={pending || mediaBusy || step === 1} onClick={() => { setStep(step - 1); setError(null); }}>Orqaga</Button>
+          {step < 4 ? <Button type="button" onClick={next} disabled={pending || readingBanner || mediaBusy || (step === 3 && (!author || searching))}>Keyingi bosqich</Button> : <Button type="button" variant="success" onClick={publish} disabled={pending || mediaBusy || !reviewed || !canPublish}>{pending && <LoaderCircle className="h-4 w-4 animate-spin" />}{pending ? "Nashr qilinmoqda…" : "Nashr qilish"}</Button>}
         </div>
   </div> : undefined;
 
@@ -216,7 +223,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
         </div>
       </div> : <div className="space-y-5 pb-4">
         <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Maqola qo‘shish bosqichlari">{steps.map((label, index) => <li key={label} aria-current={step === index + 1 ? "step" : undefined} className={`rounded-xl border px-3 py-2 text-xs font-semibold ${step === index + 1 ? "border-brand bg-brand/10 text-brand" : "border-line text-ink-soft"}`}>{index + 1}. {label}</li>)}</ol>
-        <fieldset disabled={pending} className="space-y-5">
+        <fieldset disabled={pending || mediaBusy} className="space-y-5">
           {step === 1 && <>
             <p className="text-sm leading-6 text-ink-soft">Promptni nusxalang va nomzodning DOCX maqolasi bilan birga AI chatga bering. Tayyor JSON va alohida 16:9 bannerni 2-bosqichga olib o‘ting.</p>
             <div className="flex justify-end"><Button type="button" variant="secondary" size="sm" onClick={copyPrompt}><Copy className="h-4 w-4" />Nusxa olish</Button></div>
@@ -225,6 +232,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
           </>}
           {step === 2 && <>
             <label className="block text-sm font-bold text-ink">AI tayyorlagan JSON<Textarea className="mt-2 font-mono text-xs" rows={10} value={rawJson} maxLength={1_000_000} placeholder={'{ "author_name": "...", "title": "...", "summary": "...", "content_markdown": "..." }'} onChange={event => { setRawJson(event.target.value); setDocument(null); const parsed = parseImportDocument(event.target.value); if (parsed.ok) setSummary(parsed.document.summary); }} /></label>
+            <>{parsedDraft.ok && <ArticleImages images={parsedDraft.document.images} candidateId={initialAuthor?.id ?? ""} canUpload={canPublish} disabled={pending} onBusy={setMediaBusy} onChange={images => { setRawJson(JSON.stringify({ ...parsedDraft.document, images }, null, 2)); setReviewed(false); }} />}</>
             <label className="block text-sm font-bold text-ink">Annotatsiya<Textarea className="mt-2" value={summary ?? ""} onChange={event => setSummary(event.target.value)} rows={3} maxLength={400} placeholder="JSON joylangach annotatsiya shu yerda ko‘rinadi" /><span className="mt-1 block text-xs font-normal text-ink-soft">{(summary ?? "").length}/400 belgi · Asosiy maqola matniga qo‘shilmaydi.</span></label>
             <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={showSummary} onChange={event => setShowSummary(event.target.checked)} className="h-4 w-4 accent-brand" />Annotatsiyani ko‘rsatish</label>
             {!showSummary && <p className="text-xs text-ink-soft">Annotatsiya nashr va preview’da ko‘rinmaydi. She’r va boshqa mos materiallar uchun o‘chirishingiz mumkin.</p>}
@@ -244,6 +252,7 @@ export function OnlineArticleImportWizard({ canPublish, articlePrompt = ONLINE_A
             {author && <p className="text-sm font-semibold text-brand">Muallif sifatida tanlandi: {author.full_name}</p>}
           </>}
           {step === 4 && document && author && banner && <>
+            <ArticleImages images={document.images} candidateId={author.id} disabled={pending} onBusy={setMediaBusy} onChange={images => { setDocument({ ...document, images }); setRawJson(JSON.stringify({ ...document, images }, null, 2)); setReviewed(false); }} />
             <ImportArticlePreview document={document} author={author} banner={banner.url} showSummary={showSummary} />
             <label className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-sm leading-6 text-ink"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-brand" checked={reviewed} onChange={event => setReviewed(event.target.checked)} />Muallif, banner va maqola matnini asl DOCX bilan solishtirib tekshirdim. Nashrni tasdiqlayman.</label>
             {!canPublish && <p className="text-sm text-ink-soft">Nashr qilish uchun maqolani tasdiqlash, nashr va rasm yuklash vakolatlari kerak.</p>}

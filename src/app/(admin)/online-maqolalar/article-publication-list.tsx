@@ -1,3 +1,4 @@
+import { JournalPdfDialog } from "./journal-pdf-dialog";
 import { getOnlineArticlePrompt } from "@/lib/articles/import-prompt";
 import { ArticleCopyLink } from "./article-copy-link";
 import { resolvePublicWebUrl } from "@/lib/post-studio/site-origin";
@@ -44,6 +45,7 @@ type PublicationListArticle = {
   title: string;
   slug: string | null;
   hero_url: string | null;
+  candidate_id: string;
   hero_alt: string | null;
   list_date: string | null;
   candidates: { full_name: string | null } | null;
@@ -67,7 +69,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
   const db = createSupabaseAdminClient();
   let query = db.from("member_articles")
     .select(
-      `id, title, slug, hero_url, hero_alt, list_date:${list.dateField}, candidates(full_name)${search ? ", matching_author:candidates()" : ""}`,
+      `id, candidate_id, title, slug, hero_url, hero_alt, list_date:${list.dateField}, candidates(full_name)${search ? ", matching_author:candidates()" : ""}`,
       { count: "exact" },
     )
     .eq("state", state);
@@ -136,7 +138,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
                       </p>
                     </div>
                   </div>
-                  {(canEdit || state === "published" && article.slug) && (
+                  {(canEdit || state === "published") && (
                     <div className="flex flex-wrap items-center gap-2">
                       {canEdit && <>
                       <Link href={`/online-maqolalar/${article.id}/edit`} prefetch={false} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-[14px] border border-brand/30 bg-brand/10 px-3 py-2 text-xs font-bold text-brand transition hover:border-brand/60 hover:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" aria-label={`${article.title} — tahrirlash`}>
@@ -146,6 +148,7 @@ export async function ArticlePublicationList({ state, searchParams }: {
                       {state === "draft" && <ArticlePublicationButton id={article.id} title={article.title} action="publish" />}
                       </>}
                       {publicSiteUrl && article.slug && <ArticleCopyLink url={`${publicSiteUrl}/liderlar-online/${encodeURIComponent(article.slug)}`} />}
+                      {state === "published" && <JournalPdfDialog articleId={article.id} title={article.title} />}
                     </div>
                   )}
                 </li>

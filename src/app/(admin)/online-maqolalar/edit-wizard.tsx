@@ -13,6 +13,8 @@ import { ONLINE_ARTICLE_IMPORT_PROMPT, isWideBanner, type ImportAuthor } from "@
 import { findImportAuthors } from "./import-actions";
 import { applyArticleEdits } from "./edit-actions";
 import { ArticlePublicationButton } from "./article-publication-button";
+import { ArticleImages } from "./article-images";
+import { mediaDocumentError } from "@/lib/articles/media-document";
 import { BannerUpload } from "./banner-upload";
 import { EditArticlePreview } from "./edit-preview";
 
@@ -36,6 +38,7 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
   const [error, setError] = useState<string | null>(null), [json, setJson] = useState("");
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [bannerEditor, setBannerEditor] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [jsonDirty, setJsonDirty] = useState(false);
   const [version, setVersion] = useState(article.updated_at);
   const [done, setDone] = useState<{ url: string | null; warning?: string } | null>(null);
@@ -44,7 +47,7 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
   const [originalBanner, setOriginalBanner] = useState(article.hero_url);
   useEffect(() => () => { if (banner) URL.revokeObjectURL(banner.url); }, [banner]);
   function close() {
-    if (pending || publicationBusy || reading) return;
+    if (pending || publicationBusy || reading || mediaBusy) return;
     if (editing) { toast("error", "Avval matn bo‘lagini qo‘llang yoki bekor qiling"); return; }
     router.replace(returnTo);
   }
@@ -91,12 +94,14 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
     finally { if (current === searchVersion.current) setSearching(false); }
   }
   function selectTab(value: number) {
-    if (pending || publicationBusy || reading || editing) return;
+    if (pending || publicationBusy || reading || mediaBusy || editing) return;
     if (value === 3 && !jsonDirty) setJson(JSON.stringify(document, null, 2));
     setTab(value); setError(null);
   }
   async function save() {
-    if (inFlight.current || publicationBusy || editing || reading || jsonDirty) return;
+    if (inFlight.current || publicationBusy || editing || reading || mediaBusy || jsonDirty) return;
+    const mediaError = mediaDocumentError(document, true);
+    if (mediaBusy || mediaError) { setError(mediaError); return; }
     const checked = editDocumentSchema.safeParse(document);
     if (!checked.success) { setError(checked.error.issues[0]?.message ?? "Maydonlarni tekshiring."); return; }
     if (banner && !isWideBanner(banner.width, banner.height)) { setTab(1); setBannerEditor(true); setError("Yangi bannerni 16:9 qilib moslang."); return; }
@@ -114,12 +119,12 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
     } catch { setError("Saqlab bo‘lmadi. Tahrirlaringiz oynada saqlanib turibdi."); }
     finally { inFlight.current = false; setPending(false); }
   }
-  const navigation = !done ? <div role="tablist" aria-label="Maqola tahrirlash bo‘limlari" className="grid grid-cols-3 gap-2 bg-card">{tabs.map((label, i) => <button type="button" role="tab" key={label} id={`article-edit-tab-${i + 1}`} aria-controls="article-edit-panel" aria-selected={tab === i + 1} disabled={pending || publicationBusy || reading || editing} onClick={() => selectTab(i + 1)} onKeyDown={event => { if (["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) { event.preventDefault(); const next = event.key === "Home" ? 1 : event.key === "End" ? 3 : (tab - 1 + (event.key === "ArrowRight" ? 1 : 2)) % 3 + 1; selectTab(next); window.document.getElementById(`article-edit-tab-${next}`)?.focus(); } }} className={`rounded-xl border p-3 text-left text-xs font-bold ${tab === i + 1 ? "border-brand text-brand" : "border-line text-ink-soft"}`}>{i + 1}. {label}</button>)}</div> : undefined;
+  const navigation = !done ? <div role="tablist" aria-label="Maqola tahrirlash bo‘limlari" className="grid grid-cols-3 gap-2 bg-card">{tabs.map((label, i) => <button type="button" role="tab" key={label} id={`article-edit-tab-${i + 1}`} aria-controls="article-edit-panel" aria-selected={tab === i + 1} disabled={pending || publicationBusy || reading || mediaBusy || editing} onClick={() => selectTab(i + 1)} onKeyDown={event => { if (["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) { event.preventDefault(); const next = event.key === "Home" ? 1 : event.key === "End" ? 3 : (tab - 1 + (event.key === "ArrowRight" ? 1 : 2)) % 3 + 1; selectTab(next); window.document.getElementById(`article-edit-tab-${next}`)?.focus(); } }} className={`rounded-xl border p-3 text-left text-xs font-bold ${tab === i + 1 ? "border-brand text-brand" : "border-line text-ink-soft"}`}>{i + 1}. {label}</button>)}</div> : undefined;
   const footer = !done ? <div className="space-y-3">
     {error && <p role="alert" className="text-sm text-coral">{error}</p>}
     {editing && <p className="text-xs text-ink-soft">Avval ochilgan matn bo‘lagini qo‘llang yoki bekor qiling.</p>}
     {jsonDirty && <p className="text-xs text-ink-soft">JSON’dagi o‘zgarishlarni qo‘llang yoki bekor qiling.</p>}
-    <div className="flex flex-wrap items-center justify-between gap-3">{article.state === "published" && canPublish ? <ArticlePublicationButton id={article.id} title={article.title} action="unpublish" disabled={pending || editing || reading || jsonDirty} onBusyChange={setPublicationBusy} onSuccess={() => router.replace(returnTo)} /> : <span />}<Button type="button" disabled={pending || publicationBusy || editing || reading || jsonDirty} onClick={save}>{pending && <LoaderCircle className="h-4 w-4 animate-spin" />}{pending ? "Saqlanmoqda…" : "O‘zgarishlarni tatbiq etish"}</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3">{article.state === "published" && canPublish ? <ArticlePublicationButton id={article.id} title={article.title} action="unpublish" disabled={pending || editing || reading || jsonDirty} onBusyChange={setPublicationBusy} onSuccess={() => router.replace(returnTo)} /> : <span />}<Button type="button" disabled={pending || publicationBusy || editing || reading || mediaBusy || jsonDirty} onClick={save}>{pending && <LoaderCircle className="h-4 w-4 animate-spin" />}{pending ? "Saqlanmoqda…" : "O‘zgarishlarni tatbiq etish"}</Button></div>
   </div> : undefined;
   const bannerControls = bannerEditor ? <div className="space-y-3 border-y border-line bg-surface p-4 text-sm text-ink">
     {canUpload ? <BannerUpload onSelect={file => { void chooseBanner(file); }} busy={reading} disabled={pending} filename={banner?.file.name} /> : <p>Banner yuklash uchun ruxsat kerak.</p>}
@@ -138,7 +143,8 @@ export function OnlineArticleEditWizard({ article, author: initialAuthor, hidden
           {tab === 1 && <>
             <p className="text-sm text-ink-soft">Sarlavha, matn, muallif yoki rasm ustiga bosib tahrirlang.</p>
             <div className="space-y-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" disabled={editing} checked={showSummary} onChange={e => setShowSummary(e.target.checked)} />Maqolalar ro‘yxatida qisqa tavsifni ko‘rsatish</label><label className="flex items-center gap-2"><input type="checkbox" disabled={editing} checked={linkSubtitle} onChange={e => setLinkSubtitle(e.target.checked)} />Maqola ochilganda sarlavha ostida ham ko‘rsatish (500 belgigacha)</label><p className="text-xs leading-5 text-ink-soft">Maqolalar ro‘yxati — saytda maqolalar rasm va sarlavha bilan ko‘rinadigan joy. Ikkalasi yoqilsa, bir xil tavsif ro‘yxatda ham, maqola ichida ham chiqadi.</p></div>
-            <EditArticlePreview document={document} subtitle={subtitle} showSummary={showSummary} linkSubtitle={linkSubtitle} author={author} banner={banner?.url ?? originalBanner} disabled={pending || reading} onDocument={setDocument} onSubtitle={setSubtitle} onAuthor={() => selectTab(2)} onBanner={() => setBannerEditor(value => !value)} onEditing={setEditing} bannerEditor={bannerControls} />
+            <ArticleImages images={document.images} candidateId={author.id} disabled={pending || editing} canUpload={canUpload} onBusy={setMediaBusy} onChange={images => setDocument({ ...document, images })} />
+            <EditArticlePreview document={document} subtitle={subtitle} showSummary={showSummary} linkSubtitle={linkSubtitle} author={author} banner={banner?.url ?? originalBanner} disabled={pending || reading || mediaBusy} onDocument={setDocument} onSubtitle={setSubtitle} onAuthor={() => selectTab(2)} onBanner={() => setBannerEditor(value => !value)} onEditing={setEditing} bannerEditor={bannerControls} />
           </>}
           {tab === 2 && <><p className="text-sm text-ink-soft">Matndagi muallif: {document.author_name}. Tanlangan profil: <b>{author.full_name}</b>. Muallifni faqat kerak bo‘lsa almashtiring.</p><div className="flex gap-2"><Input aria-label="Muallifni qidirish" value={query} onChange={e => { setQuery(e.target.value); searchVersion.current++; setSearching(false); setSearched(false); setAuthors([]); }} /><Button type="button" variant="secondary" onClick={search} disabled={searching}>Qidirish</Button></div>{searching && <p role="status">Qidirilmoqda…</p>}{searched && !authors.length && <p>Nomzod topilmadi. Ismni tekshiring.</p>}{authors.map(item => <button type="button" key={item.id} aria-pressed={author.id === item.id} className={`block w-full rounded-xl border p-3 text-left text-sm ${author.id === item.id ? "border-brand text-brand" : "border-line"}`} onClick={() => setAuthor(item)}>{item.full_name} · /{item.slug}</button>)}</>}
           {tab === 3 && <>

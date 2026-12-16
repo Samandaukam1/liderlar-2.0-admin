@@ -18,22 +18,23 @@ export function RankingSearchInput({ initialValue, className }: { initialValue: 
     form?.addEventListener("ranking-filters-cleared", clear);
     return () => { invalidate(); window.removeEventListener("popstate", restore); form?.removeEventListener("ranking-filters-cleared", clear); };
   }, []);
-  function replace(value: string) {
+  function replace(value: string, focus = true) {
     version.current++;
     flushSync(() => setQ(value));
     input.current?.form?.requestSubmit();
-    input.current?.focus();
+    if (focus) input.current?.focus();
   }
   async function paste() {
     if (pasting) return;
     const current = version.current;
+    input.current?.blur();
     setPasting(true);
     try {
       const text = await navigator.clipboard.readText();
       if (current !== version.current) return;
       const value = text.trim().slice(0, 200);
       if (!value) { toast("error", "Buferda matn yo‘q"); return; }
-      replace(value);
+      replace(value, false);
     } catch { toast("error", "Buferdan o‘qib bo‘lmadi", "Maydonni bosib turib, “Joylash”ni tanlang."); }
     finally { setPasting(false); }
   }

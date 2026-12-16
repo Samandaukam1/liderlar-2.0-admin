@@ -57,7 +57,7 @@ export function EditArticlePreview({ document, subtitle, showSummary, linkSubtit
       </button>
       {bannerEditor}
       <div className="mx-auto max-w-[42rem] p-5 text-[1.06rem] leading-[1.85] sm:p-8 sm:text-[1.1rem] sm:leading-[1.9]">
-        {blocks.map((block, i) => <EditableField {...shared} key={`${block.start}:${i}`} id={`body-${block.start}`} label="Maqola bo‘lagi" value={block.source} maxLength={200_000} apply={replacement => onDocument({ ...document, content_markdown: replaceRichEditBlock(document.content_markdown, block, replacement) })}><PreviewBlock block={block.block} first={i === 0} /></EditableField>)}
+        {blocks.map((block, i) => <EditableField {...shared} key={`${block.start}:${i}`} id={`body-${block.start}`} label="Maqola bo‘lagi" value={block.source} maxLength={200_000} apply={replacement => onDocument({ ...document, content_markdown: replaceRichEditBlock(document.content_markdown, block, replacement) })}><PreviewBlock block={block.block} first={i === 0} images={document.images} /></EditableField>)}
         {!blocks.length && <EditableField {...shared} id="empty-body" label="Maqola matni" value="" maxLength={200_000} apply={content_markdown => onDocument({ ...document, content_markdown })}><p className="text-ink-soft">Maqola matnini qo‘shish uchun bosing.</p></EditableField>}
       </div>
     </article>

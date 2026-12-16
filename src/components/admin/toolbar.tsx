@@ -72,6 +72,8 @@ export function DataTableToolbar({
   async function pasteSearch() {
     if (pasting) return;
     const version = editVersion.current;
+    // A paste-button tap must not open (or retain) the mobile keyboard.
+    input.current?.blur();
     setPasting(true);
     try {
       const text = await navigator.clipboard.readText();
@@ -80,10 +82,8 @@ export function DataTableToolbar({
       if (!value) { toast("error", "Buferda matn yo‘q"); return; }
       setQ(value);
       apply("q", value);
-      input.current?.focus();
     } catch {
       toast("error", "Buferdan o‘qib bo‘lmadi", "Qidiruv maydonini bosib turib, “Joylash”ni tanlang.");
-      input.current?.focus();
     } finally { setPasting(false); }
   }
 

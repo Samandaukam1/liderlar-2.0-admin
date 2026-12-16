@@ -1,4 +1,7 @@
 "use server";
+import { parseRichText } from "@/lib/articles/rich-text";
+import { materializeMedia } from "@/lib/articles/media-document";
+import { validateArticleImages } from "@/lib/articles/media-server";
 import { z } from "zod";
 import sharp from "sharp";
 import { revalidatePath } from "next/cache";
@@ -22,7 +25,9 @@ export async function applyArticleEdits(input: unknown): Promise<{ ok: true; upd
   const ctx = await requirePermission("articles.edit");
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Maydonlarni tekshiring." };
-  const { id, updatedAt, candidateId, document, subtitle, showSummary, linkSubtitle, heroUrl } = parsed.data;
+  const { id, updatedAt, candidateId, document: rawDocument, subtitle, showSummary, linkSubtitle, heroUrl } = parsed.data;
+  let document;
+  try { document = materializeMedia(rawDocument); } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Rasmlarni tekshiring." }; }
   const patch = articleEditPatch(document, subtitle, showSummary, linkSubtitle);
   if (patch.subtitle && patch.subtitle.length > 500) return { ok: false, error: "Maqola tepasidagi annotatsiya 500 belgidan oshmasin. Uni faqat qisqa tavsif sifatida qoldirishingiz mumkin." };
   const db = createSupabaseAdminClient();
@@ -53,6 +58,14 @@ export async function applyArticleEdits(input: unknown): Promise<{ ok: true; upd
       const width = rotated ? metadata.height : metadata.width, height = rotated ? metadata.width : metadata.height;
       if (!width || !height || !["png", "jpeg", "webp"].includes(metadata.format ?? "") || !isWideBanner(width, height)) return { ok: false, error: "Yangi banner 16:9 formatda bo‘lishi kerak." };
       dimensions = { hero_width: width, hero_height: height };
+    }
+    const changedImages = document.content_markdown !== previous.content;
+    if (changedImages) {
+      const oldUrls = new Set(parseRichText(previous.content).flatMap(block => block.type === "image" ? [block.url] : []));
+      const newImage = parseRichText(document.content_markdown).some(block => block.type === "image" && !oldUrls.has(block.url));
+      if (newImage) await requirePermission("media.upload");
+      try { await validateArticleImages(document.content_markdown, candidateId, ctx.userId, previous.content); }
+      catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Maqola rasmlarini tekshiring." }; }
     }
     if (["submitted", "in_review", "approved", "published"].includes(previous.state)) {
       const check = checkSubmittable({ title: patch.title, content: patch.content, heroUrl });

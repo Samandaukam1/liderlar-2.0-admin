@@ -25,6 +25,7 @@ export function Modal({
   wide = false,
   footer,
   headerContent,
+  className,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,6 +34,7 @@ export function Modal({
   wide?: boolean;
   footer?: ReactNode;
   headerContent?: ReactNode;
+  className?: string;
 }) {
   useEscape(open, onClose);
   return (
@@ -60,6 +62,7 @@ export function Modal({
               "max-h-[90dvh] w-full rounded-panel border border-line bg-card p-6 shadow-pop",
               wide ? "max-w-3xl" : "max-w-lg",
               footer ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+              className,
             )}
           >
             <div className="mb-4 flex shrink-0 items-center justify-between gap-4">

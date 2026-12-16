@@ -68,6 +68,7 @@ const nextConfig: NextConfig = {
   // through its own runtime lookup, which a bundler cannot follow.
   serverExternalPackages: ["@resvg/resvg-js", "sharp", "onnxruntime-node"],
   outputFileTracingIncludes: {
+    "/api/admin/articles/journal-pdf": ["public/assets/journal/blank-journal-layout.pdf", "public/assets/reports/fonts/tinos-regular.ttf", "public/assets/reports/fonts/tinos-bold.ttf"],
     "/api/admin/candidates/**": ["public/assets/certificates/**/*"],
     "/api/admin/post-studio/**": POST_STUDIO_ASSETS,
     /**

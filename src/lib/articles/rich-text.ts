@@ -46,7 +46,9 @@ export type RichBlock =
   | { type: "paragraph"; children: RichInline[] }
   | { type: "heading"; level: 2 | 3; children: RichInline[] }
   | { type: "quote"; children: RichInline[] }
-  | { type: "list"; items: RichInline[][] };
+  | { type: "list"; items: RichInline[][] }
+  | { type: "table"; headers: RichInline[][]; rows: RichInline[][][]; align: ("left" | "center" | "right")[] }
+  | { type: "image"; id: string; url: string; alt: string; caption: string };
 
 /* ========================================================================= *
  * HAVOLA XAVFSIZLIGI
@@ -73,7 +75,7 @@ export function isSafeLink(value: string): boolean {
  * QATOR ICHIDAGI BELGILAR
  * ========================================================================= */
 
-const ESCAPABLE = new Set(["*", "[", "]", "(", ")", "\\", ">", "-", "#"]);
+const ESCAPABLE = new Set(["*", "[", "]", "(", ")", "\\", ">", "-", "#", "|"]);
 
 /** Qochirilgan belgi bo'lmagan `marker` ning keyingi o'rni. */
 function findClosing(source: string, marker: string, from: number): number {
@@ -227,6 +229,27 @@ const HEADING = /^(#{1,3})\s+(.+)$/;
 const QUOTE = /^>\s?(.*)$/;
 const LIST = /^[-•]\s+(.+)$/;
 
+/** A complete, standalone directive is required; malformed/unsafe input stays literal text. */
+export function readRichImage(line: string): Extract<RichBlock, { type: "image" }> | null {
+  if (!line.startsWith("::image ") || line.length > 8000) return null;
+  try {
+    const value = JSON.parse(line.slice(8));
+    if (!value || typeof value !== "object" || typeof value.id !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(value.id) || typeof value.url !== "string" || !isSafeLink(value.url) || typeof value.alt !== "string" || value.alt.length > 1000 || typeof value.caption !== "string" || value.caption.length > 2000) return null;
+    return { type: "image", id: value.id, url: value.url, alt: value.alt, caption: value.caption };
+  } catch { return null; }
+}
+export function tableCells(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return null;
+  const cells: string[] = []; let value = "";
+  for (let i = 1; i < trimmed.length - 1; i++) {
+    if (trimmed[i] === "\\" && i + 1 < trimmed.length - 1) { value += trimmed[i] + trimmed[++i]!; }
+    else if (trimmed[i] === "|") { cells.push(value.trim()); value = ""; }
+    else value += trimmed[i];
+  }
+  cells.push(value.trim()); return cells;
+}
+
 /**
  * Matnni bloklarga ajratadi.
  *
@@ -253,8 +276,31 @@ export function parseRichText(source: string | null | undefined): RichBlock[] {
     list = null;
   };
 
-  for (const rawLine of lines) {
+  for (let index = 0; index < lines.length; index++) {
+    const rawLine = lines[index]!;
     const line = rawLine.trim();
+    const image = readRichImage(line);
+    const placeholder = /^\{\{image:([a-zA-Z0-9_-]{1,40})\}\}$/.exec(line);
+    if (image || placeholder) {
+      flushQuote(); flushList();
+      blocks.push(image ?? { type: "image", id: placeholder![1]!, url: "", alt: "", caption: "" });
+      continue;
+    }
+    const header = tableCells(line), separator = tableCells(lines[index + 1] ?? "");
+    if (header && header.length <= 24 && separator?.length === header.length && separator.every(cell => /^:?-{3,}:?$/.test(cell))) {
+      let end = index + 2; const rows: string[][] = [];
+      while (end < lines.length) {
+        const row = tableCells(lines[end]!);
+        if (!row) break;
+        rows.push(row); end++;
+      }
+      // Never silently truncate/misalign a malformed or oversized table.
+      if (rows.length <= 500 && rows.every(row => row.length === header.length)) {
+        flushQuote(); flushList();
+        blocks.push({ type: "table", headers: header.map(parseInline), rows: rows.map(row => row.map(parseInline)), align: separator.map(cell => cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : "left") });
+        index = end - 1; continue;
+      }
+    }
 
     if (line === "") {
       flushQuote();
@@ -298,7 +344,7 @@ export function parseRichText(source: string | null | undefined): RichBlock[] {
   flushList();
 
   return blocks.filter((block) =>
-    block.type === "list" ? block.items.length > 0 : block.children.length > 0,
+    block.type === "list" ? block.items.length > 0 : block.type === "image" || block.type === "table" ? true : block.children.length > 0,
   );
 }
 
@@ -321,6 +367,8 @@ export function richTextToPlain(source: string | null | undefined): string {
     .map((block) =>
       block.type === "list"
         ? block.items.map((item) => inlineToPlain(item)).join("\n")
+        : block.type === "image" ? [block.alt, block.caption].filter(Boolean).join("\n")
+        : block.type === "table" ? [block.headers, ...block.rows].map(row => row.map(inlineToPlain).join(" | ")).join("\n")
         : inlineToPlain(block.children),
     )
     .join("\n\n");

@@ -1,4 +1,6 @@
 "use server";
+import { materializeMedia } from "@/lib/articles/media-document";
+import { validateArticleImages } from "@/lib/articles/media-server";
 
 import sharp from "sharp";
 import { loadSearchBatches } from "@/lib/candidate-script-search";
@@ -57,7 +59,9 @@ export async function publishImportedArticle(input: unknown): Promise<{ ok: true
   await requirePermission("media.upload");
   const parsed = publishSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Ma’lumotlarni tekshiring." };
-  const { requestId, candidateId, document, showSummary, heroUrl } = parsed.data;
+  const { requestId, candidateId, document: rawDocument, showSummary, heroUrl } = parsed.data;
+  let document;
+  try { document = materializeMedia(rawDocument); await validateArticleImages(document.content_markdown, candidateId, ctx.userId); } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Rasmlarni tekshiring." }; }
   const db = createSupabaseAdminClient();
   try {
     const candidate = await db.from("candidates").select("id").eq("id", candidateId).eq("status", "published").is("deleted_at", null).maybeSingle();

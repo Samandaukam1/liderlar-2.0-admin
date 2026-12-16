@@ -26,7 +26,7 @@ export function ImportArticlePreview({ document, author, banner, showSummary }: 
     <div className="mx-auto max-w-[42rem] p-5 sm:p-8">
       {outline.length >= 2 && <nav className="mb-7 rounded-xl bg-surface p-4" aria-label="Maqola mundarijasi"><p className="mb-2 text-xs font-bold uppercase tracking-wider text-brand">Mundarija</p>{outline.map((block, index) => <p key={index} className="py-1 text-sm"><Inline nodes={block.children} /></p>)}</nav>}
       <div className="text-[1.06rem] leading-[1.85] sm:text-[1.1rem] sm:leading-[1.9]">
-        {blocks.map((block, i) => <PreviewBlock key={i} block={block} first={i === 0} />)}
+        {blocks.map((block, i) => <PreviewBlock key={i} block={block} first={i === 0} images={document.images} />)}
       </div>
     </div>
   </article>;
