@@ -15,6 +15,8 @@ export interface Column<T> {
   className?: string;
   /** Hidden below md — table collapses into card view on mobile. */
   desktopOnly?: boolean;
+  /** Mobile action controls stay outside the card link. */
+  action?: boolean;
   render: (row: T) => ReactNode;
 }
 
@@ -28,15 +30,18 @@ export function DataTable<T extends { id: string }>({
   rowHref,
   rowPrefetch,
   empty,
+  mobileCardWrapper,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowHref?: (row: T) => string;
   rowPrefetch?: boolean;
   empty?: ReactNode;
+  mobileCardWrapper?: (row: T, children: ReactNode) => ReactNode;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
 
+  const actions = columns.filter(column => column.action && !column.desktopOnly);
   return (
     <>
       {/* Desktop table */}
@@ -84,9 +89,9 @@ export function DataTable<T extends { id: string }>({
       <div className="space-y-3 md:hidden">
         {rows.map((row) => {
           const inner = (
-            <div className="rounded-card border border-line bg-card p-4 shadow-card">
+            <div className={cn("p-4", !actions.length && "rounded-card border border-line bg-card shadow-card")}>
               {columns
-                .filter((c) => !c.desktopOnly)
+                .filter((c) => !c.desktopOnly && !c.action)
                 .map((col) => (
                   <div
                     key={col.key}
@@ -100,6 +105,11 @@ export function DataTable<T extends { id: string }>({
                 ))}
             </div>
           );
+          if (mobileCardWrapper) return <div key={row.id}>{mobileCardWrapper(row, inner)}</div>;
+          if (actions.length) return <div key={row.id} className="overflow-hidden rounded-card border border-line bg-card shadow-card">
+            {rowHref ? <Link href={rowHref(row)} prefetch={rowPrefetch} className="block">{inner}</Link> : inner}
+            <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3">{actions.map(column => <div key={column.key} className="flex flex-1 justify-end">{column.render(row)}</div>)}</div>
+          </div>;
           return rowHref ? (
             <Link key={row.id} href={rowHref(row)} prefetch={rowPrefetch} className="block">
               {inner}

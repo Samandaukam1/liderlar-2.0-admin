@@ -77,6 +77,7 @@ export function RankingExportButton({ href }: { href: string }) {
         {failed && <div role="alert" className="rounded-field border border-line bg-surface p-4 text-sm text-ink-soft">Ro‘yxatni tayyorlab bo‘lmadi. Qayta urinib ko‘ring.</div>}
         {preview && <>
           <p className="text-sm text-ink-soft"><b className="text-ink">{preview.count} ta nomzod</b> · Tanlangan filtr va saralash bo‘yicha barcha natijalar.</p>
+          <p className="text-xs text-ink-soft">Ism -- Telegram -- Profil ko‘rishlari soni</p>
           {preview.count ? <pre tabIndex={0} aria-label="Nomzodlar reytingi matni" className="max-h-[50vh] select-text overflow-y-auto whitespace-pre-wrap break-words rounded-field border border-line bg-surface p-4 font-mono text-xs leading-6 text-ink">{preview.text}</pre> : <p className="rounded-field border border-line bg-surface p-4 text-sm text-ink-soft">Tanlangan filtrlarga mos nomzodlar topilmadi.</p>}
           {copied && <p role="status" className="flex items-center gap-2 text-xs font-semibold text-brand"><Check className="h-4 w-4" aria-hidden="true" />Ro‘yxat nusxalandi.</p>}
         </>}

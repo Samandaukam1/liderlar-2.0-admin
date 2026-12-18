@@ -2,7 +2,9 @@ import { nameSkeleton } from "./vip/bot-search.ts";
 import type { CandidateRankingFilters, CandidateRankingRow } from "./candidate-rankings.ts";
 
 export function candidateRankingRpcParams(filters: CandidateRankingFilters, pageSize = 20, includeStats = true) {
+  const withViews = filters.minViews !== null || filters.maxViews !== null || filters.zeroViews || filters.sort.startsWith("views_");
   return {
+    ...(withViews ? { p_min_views: filters.minViews, p_max_views: filters.maxViews, p_zero_views: filters.zeroViews } : {}),
     p_q: filters.q,
     p_tokens: nameSkeleton(filters.q).split(" ").filter(Boolean),
     p_region: filters.region || null,

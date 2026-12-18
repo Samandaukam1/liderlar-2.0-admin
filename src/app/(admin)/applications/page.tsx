@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ApplicationContactCopyButton, ApplicationMobileCard } from "./contact-copy-button";
 import { ClipboardList } from "lucide-react";
 import { PromoReportPanel } from "./promo-report-panel";
 import { NewApplicationsDownload } from "./new-applications-download";
@@ -14,7 +16,7 @@ import { APPLICATION_AGE_RANGES, APPLICATION_GENDER_LABELS, genderLabel } from "
 import { PageHeader } from "@/components/admin/page-header";
 import { DataTable, Pagination, type Column } from "@/components/admin/data-table";
 import { DataTableToolbar } from "@/components/admin/toolbar";
-import { StatusBadge, Avatar, Badge } from "@/components/admin/badges";
+import { StatusBadge, Badge } from "@/components/admin/badges";
 import { EmptyState } from "@/components/ui/feedback";
 import { formatDate } from "@/lib/utils";
 
@@ -122,11 +124,11 @@ export default async function ApplicationsPage(props: {
       header: "Arizachi",
       render: (a) => (
         <span className="flex items-center gap-3">
-          <Avatar name={a.full_name} size={34} />
-          <span className="min-w-0">
+          <ApplicationContactCopyButton fullName={a.full_name} phone={a.phone} telegram={a.telegram} />
+          <Link href={`/applications/${a.id}`} className="min-w-0">
             <span className="block truncate text-sm font-bold uppercase text-ink">{a.full_name}</span>
             <span className="block truncate text-xs text-ink-soft">{a.phone ?? a.email ?? "—"}</span>
-          </span>
+          </Link>
         </span>
       ),
     },
@@ -257,7 +259,7 @@ export default async function ApplicationsPage(props: {
       <DataTable
         columns={columns}
         rows={rows}
-        rowHref={(a) => `/applications/${a.id}`}
+        mobileCardWrapper={(a, children) => <ApplicationMobileCard href={`/applications/${a.id}`}>{children}</ApplicationMobileCard>}
         empty={
           <EmptyState
             icon={<ClipboardList className="h-7 w-7" />}

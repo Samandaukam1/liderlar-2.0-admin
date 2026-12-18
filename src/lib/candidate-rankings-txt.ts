@@ -2,7 +2,10 @@ import type { CandidateRankingExportRow } from "./candidate-ranking-contacts.ts"
 
 /** One candidate per line, preserving UTF-8 names and the database ordering. */
 export function formatCandidateRankingLines(rows: CandidateRankingExportRow[], offset = 0) {
-  return rows.map((row, index) => `${offset + index + 1}. ${row.full_name.replace(/\s+/gu, " ").trim()} -- ${row.telegramUsername ?? "-"} -- ${Math.round(row.total_score * 100) / 100}`).join("\r\n");
+  return rows.map((row, index) => {
+    if (!Number.isSafeInteger(row.profile_view_count) || row.profile_view_count! < 0) throw new Error("Profil ko‘rishlari soni yuklanmadi");
+    return `${offset + index + 1}. ${row.full_name.replace(/\s+/gu, " ").trim()} -- ${row.telegramUsername ?? "-"} -- ${row.profile_view_count}`;
+  }).join("\r\n");
 }
 
 export async function candidateRankingTxtStream(load: (page: number) => Promise<CandidateRankingExportRow[]>, signal?: AbortSignal) {
