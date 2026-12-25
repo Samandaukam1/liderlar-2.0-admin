@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { CandidateProfileLink } from "./candidate-profile-link";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/admin/page-header";
@@ -44,6 +45,9 @@ export default async function PostStudioPage({
         title={source?.fullName ?? "Post Studio"}
         description="Iqtibos, ism, tavsiflar va portretni sozlang — preview va yakuniy render bir xil layout dvigatelidan foydalanadi."
         breadcrumbs={[{ label: "Postlar", href: "/postlar" }, { label: "Post Studio" }]}
+        actions={hasPermission(ctx.roles, "candidates.view") ? (
+          <CandidateProfileLink candidateId={post.candidateId} />
+        ) : undefined}
       />
 
       <PostStudio

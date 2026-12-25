@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { getCandidateReviewBatch, markCandidateReviewBatch } from "@/lib/actions/candidate-ranking-review";
 import { useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Copy, LoaderCircle } from "lucide-react";
 import { Modal } from "@/components/ui/overlays";
@@ -10,14 +12,17 @@ export function RankingExportButton({ href }: { href: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [preview, setPreview] = useState<{ text: string; count: number } | null>(null);
+  const [preview, setPreview] = useState<{ text: string; count: number; ids: string[] } | null>(null);
   const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
+  const copyBusy = useRef(false);
   useEffect(() => () => controller.current?.abort(), []);
 
   function close() {
+    if (copyBusy.current) return;
     controller.current?.abort();
     controller.current = null;
     setOpen(false);
@@ -25,7 +30,7 @@ export function RankingExportButton({ href }: { href: string }) {
   }
 
   async function showList() {
-    if (controller.current) return;
+    if (controller.current || copyBusy.current) return;
     const abort = new AbortController();
     controller.current = abort;
     setOpen(true);
@@ -34,12 +39,10 @@ export function RankingExportButton({ href }: { href: string }) {
     setPreview(null);
     setCopied(false);
     try {
-      const response = await fetch(href, { cache: "no-store", signal: abort.signal });
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("text/plain")) throw new Error("List unavailable");
-      // Wait for all chunks so copying never silently omits the remaining candidates.
-      const text = await response.text();
+      const result = await getCandidateReviewBatch(href.split("?")[1] ?? "");
       if (abort.signal.aborted) return;
-      setPreview({ text, count: text.trim() ? text.trimEnd().split(/\r?\n/).length : 0 });
+      if (!result.ok) throw new Error(result.error);
+      setPreview({ text: result.text, count: result.ids.length, ids: result.ids });
     } catch {
       if (!abort.signal.aborted) setFailed(true);
     } finally {
@@ -52,19 +55,25 @@ export function RankingExportButton({ href }: { href: string }) {
   }
 
   async function copyList() {
-    if (!preview || !preview.count || copying) return;
+    if (!preview || !preview.count || copyBusy.current) return;
+    copyBusy.current = true;
     setCopying(true);
+    let clipboardWritten = false;
     try {
       await navigator.clipboard.writeText(preview.text);
+      clipboardWritten = true;
+      const result = await markCandidateReviewBatch(preview.ids);
+      if (!result.ok) { toast("error", result.error ?? "Holatlar saqlanmadi"); return; }
       setCopied(true);
+      router.refresh();
       toast("success", `${preview.count} ta nomzod nusxalandi`);
     } catch {
-      toast("error", "Nusxalab bo‘lmadi", "Matnni belgilab, qo‘lda nusxalashingiz mumkin.");
-    } finally { setCopying(false); }
+      toast("error", clipboardWritten ? "Matn nusxalandi, lekin holatlar saqlanmadi. Qayta urinib ko‘ring." : "Nusxalab bo‘lmadi. Holatlar o‘zgarmadi. Qayta urinib ko‘ring.");
+    } finally { copyBusy.current = false; setCopying(false); }
   }
 
   return <>
-    <Button type="button" variant="secondary" onClick={showList} disabled={loading} aria-busy={loading}>
+    <Button type="button" variant="secondary" onClick={showList} disabled={loading || copying} aria-busy={loading || copying}>
       {loading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ClipboardList className="h-4 w-4" aria-hidden="true" />}
       {loading ? "Tayyorlanmoqda…" : "Ro‘yxatni ko‘rish"}
     </Button>
@@ -76,10 +85,10 @@ export function RankingExportButton({ href }: { href: string }) {
         </div>}
         {failed && <div role="alert" className="rounded-field border border-line bg-surface p-4 text-sm text-ink-soft">Ro‘yxatni tayyorlab bo‘lmadi. Qayta urinib ko‘ring.</div>}
         {preview && <>
-          <p className="text-sm text-ink-soft"><b className="text-ink">{preview.count} ta nomzod</b> · Tanlangan filtr va saralash bo‘yicha barcha natijalar.</p>
+          <p className="text-sm text-ink-soft"><b className="text-ink">{preview.count} ta nomzod</b> · Filtrga mos, tekshiruvni kutayotgan eng eski 50 tagacha nomzod.</p>
           <p className="text-xs text-ink-soft">Ism -- Telegram -- Profil ko‘rishlari soni</p>
           {preview.count ? <pre tabIndex={0} aria-label="Nomzodlar reytingi matni" className="max-h-[50vh] select-text overflow-y-auto whitespace-pre-wrap break-words rounded-field border border-line bg-surface p-4 font-mono text-xs leading-6 text-ink">{preview.text}</pre> : <p className="rounded-field border border-line bg-surface p-4 text-sm text-ink-soft">Tanlangan filtrlarga mos nomzodlar topilmadi.</p>}
-          {copied && <p role="status" className="flex items-center gap-2 text-xs font-semibold text-brand"><Check className="h-4 w-4" aria-hidden="true" />Ro‘yxat nusxalandi.</p>}
+          {copied && <p role="status" className="flex items-center gap-2 text-xs font-semibold text-brand"><Check className="h-4 w-4" aria-hidden="true" />Ro‘yxat nusxalandi va nomzodlar “Ko‘rilmoqda”ga o‘tkazildi.</p>}
         </>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={close}>{loading ? "Bekor qilish" : "Yopish"}</Button>

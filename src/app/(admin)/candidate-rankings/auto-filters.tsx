@@ -4,7 +4,7 @@ import { useEffect, useRef, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 
-const defaults: Record<string, string> = { sort: "score_asc", dateOrder: "newest" };
+const defaults: Record<string, string> = { sort: "views_asc", maxViews: "20" };
 
 /** Keep input drafts/focus while Next merges only the updated route payload. */
 export function AutoRankingFilters({ children }: { children: ReactNode }) {
@@ -43,12 +43,12 @@ export function AutoRankingFilters({ children }: { children: ReactNode }) {
     // Read the whole current draft, including changes made while a prior request is running.
     const params = new URLSearchParams();
     for (const [key, value] of new FormData(form.current)) {
-      if (typeof value === "string" && value.trim() && value !== defaults[key]) params.set(key, value.trim());
+      if (typeof value === "string" && value !== defaults[key] && (value.trim() || key === "maxViews")) params.set(key, value.trim());
     }
     params.sort();
     const current = new URLSearchParams(window.location.search);
     for (const [key, value] of [...current]) {
-      if (!value || value === defaults[key]) current.delete(key);
+      if ((!value && key !== "maxViews") || value === defaults[key]) current.delete(key);
     }
     current.sort();
     if (!pending && params.toString() === current.toString()) return;

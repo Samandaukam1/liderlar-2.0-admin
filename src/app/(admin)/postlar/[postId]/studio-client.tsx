@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
@@ -201,6 +201,7 @@ export function PostStudio(props: StudioProps) {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [renderVersion, setRenderVersion] = useState(0);
+  const contentForm = useRef<HTMLFormElement>(null);
 
   const activeTemplate = useMemo(
     () => templates.find((t) => t.id === templateId) ?? templates[0],
@@ -239,7 +240,7 @@ export function PostStudio(props: StudioProps) {
     });
   }
 
-  function onSave(formData: FormData) {
+  function onSave(formData: FormData, prepareFirst = false) {
     formData.set("post_id", post.id);
     formData.set("template_id", templateId);
     formData.set("quote", quote);
@@ -248,7 +249,20 @@ export function PostStudio(props: StudioProps) {
     formData.set("portrait_offset_x", String(transform.offsetX));
     formData.set("portrait_offset_y", String(transform.offsetY));
     formData.set("portrait_scale", String(transform.scale));
-    run(() => savePostContentAction(formData));
+    run(async () => {
+      try {
+        if (prepareFirst) {
+          const portrait = await preparePortraitAction(post.id);
+          if (!portrait.ok) return portrait;
+        }
+        const result = await savePostContentAction(formData);
+        return result.ok && prepareFirst
+          ? { ...result, message: result.message || "Portret qayta ishlandi, saqlandi va render qilindi." }
+          : result;
+      } catch {
+        return { ok: false, error: "Saqlash va render bajarilmadi. Qayta urinib ko‘ring." };
+      }
+    });
   }
 
   const warnings = (post.metadata.warnings as { code: string; message: string }[] | undefined) ?? [];
@@ -373,10 +387,13 @@ export function PostStudio(props: StudioProps) {
               size="sm"
               className="mt-2 w-full"
               disabled={pending || !candidate.portraitSourceUrl}
-              onClick={() => run(() => preparePortraitAction(post.id))}
+              onClick={() => {
+                const form = contentForm.current;
+                if (form) onSave(new FormData(form), true);
+              }}
             >
               <Scissors className="h-3.5 w-3.5" />
-              Portretni qayta ishlash
+              Qayta ishlash va saqlash
             </Button>
           ) : null}
         </Panel>
@@ -456,7 +473,7 @@ export function PostStudio(props: StudioProps) {
           </div>
         ) : null}
 
-        <form action={onSave} className="space-y-4">
+        <form ref={contentForm} action={onSave} className="space-y-4">
           <Panel title="Matn">
             <Label htmlFor="quote">Iqtibos</Label>
             <Textarea

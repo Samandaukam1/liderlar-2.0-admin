@@ -469,9 +469,9 @@ function CandidatePhonePreview({ data }: { data: CandidateStructuredData }) {
     ["Faoliyat sohasi", data.activityField],
   ].filter(([, value]) => value.trim());
   return (
-    <div className="mx-auto w-full max-w-[390px] rounded-[38px] border-[7px] border-navy-deep bg-navy-deep p-1 shadow-[0_24px_70px_rgba(7,26,51,0.28)]">
+    <div className="relative mx-auto w-full max-w-[390px] rounded-[38px] border-[7px] border-navy-deep bg-navy-deep p-1 shadow-[0_24px_70px_rgba(7,26,51,0.28)]">
+      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1 z-10 h-5 w-28 -translate-x-1/2 rounded-b-2xl bg-navy-deep" />
       <div className="relative h-[720px] overflow-y-auto rounded-[29px] bg-[#f8fbfe] text-ink">
-        <div className="sticky top-0 z-10 mx-auto h-5 w-28 rounded-b-2xl bg-navy-deep" />
         <div className="relative h-64 overflow-hidden bg-gradient-to-br from-navy-dark to-brand">
           {data.profilePhoto ? <img src={data.profilePhoto} alt={data.fullName || "Nomzod"} className="h-full w-full object-cover object-top" /> : <div className="flex h-full items-center justify-center text-white/60"><ImageIcon className="h-12 w-12" /></div>}
           <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/90 via-transparent to-transparent" />

@@ -37,3 +37,13 @@ export async function loadCandidateRankingExportChunk(filters: CandidateRankingF
   if (error) throw new Error(error.message);
   return attachRankingContacts(rows, data ?? []);
 }
+
+/** Counts cover the full filtered result, independent of the current page. */
+export async function loadCandidateReviewCounts(filters: CandidateRankingFilters) {
+  const params = candidateRankingRpcParams(filters);
+  const { data, error } = await createSupabaseAdminClient().rpc("get_candidate_review_counts", {
+    p_q: filters.q, p_tokens: params.p_tokens, p_min_views: filters.minViews, p_max_views: filters.maxViews,
+  });
+  if (error || !data || !Number.isSafeInteger(data.pending) || data.pending < 0 || !Number.isSafeInteger(data.reviewing) || data.reviewing < 0) throw new Error("Tekshiruv sonlari yuklanmadi");
+  return data as { pending: number; reviewing: number };
+}
