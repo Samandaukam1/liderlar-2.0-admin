@@ -54,7 +54,7 @@ function certificateFields(input: z.infer<typeof certificateSchema>) {
 export async function addActivityCertificateAction(
   candidateId: string,
   formData: FormData,
-): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; id: string; updatedAt: string } | { ok: false; error: string }> {
   const ctx = await requirePermission("candidates.edit");
   if (!z.string().uuid().safeParse(candidateId).success) {
     return { ok: false, error: "Nomzod topilmadi." };
@@ -68,7 +68,7 @@ export async function addActivityCertificateAction(
   const admin = createSupabaseAdminClient();
   const [candidate, certificates] = await Promise.all([
     admin.from("candidates").select("id").eq("id", candidateId).is("deleted_at", null).maybeSingle(),
-    admin.from("candidate_certificates").select("id", { count: "exact", head: true }).eq("candidate_id", candidateId),
+    admin.from("candidate_certificates").select("sort_order", { count: "exact" }).eq("candidate_id", candidateId).order("sort_order", { ascending: false }).limit(1),
   ]);
   if (candidate.error || certificates.error) {
     return { ok: false, error: "Hozir saqlab bo‘lmadi. Keyinroq urinib ko‘ring." };
@@ -83,20 +83,20 @@ export async function addActivityCertificateAction(
     candidate_id: candidateId,
     submitted_by: null,
     ...certificateFields(input),
-    trust: "pending_review",
-  }).select("id").single();
+    trust: "verified", reviewed_by: ctx.userId, reviewed_at: new Date().toISOString(),
+    sort_order: (certificates.data?.[0]?.sort_order ?? -1) + 1,
+  }).select("id,updated_at").single();
 
   if (error || !data) return { ok: false, error: "Sertifikatni saqlab bo‘lmadi." };
 
   await recordAudit("profile.certificate.created", {
     actorId: ctx.userId,
     entityId: candidateId,
-    after: { title: input.title, issuer: input.issuer || null, trust: "pending_review" },
+    after: { title: input.title, issuer: input.issuer || null, trust: "verified" },
     metadata: { certificate_id: data.id },
   });
-  revalidatePath(`/candidates/${candidateId}`);
-  revalidatePath("/profil-tahrirlari");
-  return { ok: true, id: data.id };
+  refreshCertificateViews(candidateId);
+  return { ok: true, id: data.id, updatedAt: data.updated_at };
 }
 
 export async function updateActivityCertificateAction(
@@ -118,20 +118,20 @@ export async function updateActivityCertificateAction(
     .select("title, issuer, issued_on, expires_on, credential_number, credential_url, description, trust")
     .eq("id", certificateId).eq("candidate_id", candidateId).eq("updated_at", updatedAt).maybeSingle();
   if (readError || !previous) return { ok: false, error: "Sertifikat yangilangan yoki topilmadi. Sahifani yangilang." };
-  if (Object.entries(fields).every(([key, value]) => previous[key as keyof typeof previous] === value)) return { ok: true };
+  if (previous.trust === "verified" && Object.entries(fields).every(([key, value]) => previous[key as keyof typeof previous] === value)) return { ok: true, updatedAt };
 
   const { data, error } = await db.from("candidate_certificates")
-    .update({ ...fields, trust: "pending_review", reviewed_at: null, reviewed_by: null, review_note: null })
-    .eq("id", certificateId).eq("candidate_id", candidateId).eq("updated_at", updatedAt).select("id").maybeSingle();
+    .update({ ...fields, trust: "verified", reviewed_at: new Date().toISOString(), reviewed_by: ctx.userId, review_note: null })
+    .eq("id", certificateId).eq("candidate_id", candidateId).eq("updated_at", updatedAt).select("id,updated_at").maybeSingle();
   if (error || !data) return { ok: false, error: "Sertifikatni saqlab bo‘lmadi. Sahifani yangilang." };
 
   await recordAudit("profile.certificate.updated", {
     actorId: ctx.userId, entityId: candidateId,
     before: { title: previous.title, trust: previous.trust },
-    after: { title: fields.title, trust: "pending_review" }, metadata: { certificate_id: certificateId },
+    after: { title: fields.title, trust: "verified" }, metadata: { certificate_id: certificateId },
   });
   refreshCertificateViews(candidateId);
-  return { ok: true };
+  return { ok: true, updatedAt: data.updated_at };
 }
 
 export async function deleteActivityCertificateAction(candidateId: string, certificateId: string, updatedAt: string) {

@@ -69,7 +69,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@resvg/resvg-js", "sharp", "onnxruntime-node"],
   outputFileTracingIncludes: {
     "/api/admin/articles/journal-pdf": ["public/assets/journal/blank-journal-layout.pdf", "public/assets/reports/fonts/tinos-regular.ttf", "public/assets/reports/fonts/tinos-bold.ttf"],
-    "/api/admin/candidates/**": ["public/assets/certificates/**/*"],
+    "/api/admin/candidates/**": [
+      "public/assets/certificates/liderlar-sertifikatlash-background.jpg",
+      "public/assets/certificates/fonts/**/*",
+      "public/assets/certificates/qr-center-logo.png",
+    ],
     "/api/admin/post-studio/**": POST_STUDIO_ASSETS,
     /**
      * Generated from SEGMENTATION_ROUTES rather than written out per route, so

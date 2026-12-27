@@ -22,6 +22,7 @@ export const CERTIFICATE_LAYOUT = {
 
   background: {
     svgPath: "public/assets/certificates/liderlar-sertifikatlash.svg",
+    jpegPath: "public/assets/certificates/liderlar-sertifikatlash-background.jpg",
   },
 
   candidateName: {

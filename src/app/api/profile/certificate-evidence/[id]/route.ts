@@ -58,10 +58,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
   if (!data) return notFound();
 
+  const inline = new URL(_request.url).searchParams.get("inline") === "1";
+  if (inline && !["image/jpeg", "image/png", "image/webp"].includes(data.mime_type as string)) return notFound();
+
   const { data: signed, error: signError } = await db.storage
     .from(EVIDENCE_BUCKET)
     .createSignedUrl(data.path as string, EVIDENCE_LINK_SECONDS, {
-      download: evidenceDownloadName(data.mime_type as string),
+      ...(inline ? {} : { download: evidenceDownloadName(data.mime_type as string) }),
     });
 
   if (signError || !signed) {

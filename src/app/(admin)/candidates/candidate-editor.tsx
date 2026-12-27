@@ -23,7 +23,7 @@ import {
   UploadCloud,
   Wand2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, FormField, Input, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
@@ -119,6 +119,9 @@ export function CandidateEditor({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [aiRunning, setAiRunning] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [photoDropResolving, setPhotoDropResolving] = useState(false);
+  const [photoDragOver, setPhotoDragOver] = useState(false);
+  const photoDragDepth = useRef(0);
   const [promptSaving, setPromptSaving] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState(
     () => JSON.stringify({ data: initialData, rawText: initialData.rawContent || initialData.formattedContent || serializeCandidateData(initialData) }),
@@ -249,6 +252,14 @@ export function CandidateEditor({
   };
 
   const uploadPhoto = async (file: File) => {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast("error", "Rasm turi mos emas", "JPG, PNG yoki WebP rasm tanlang.");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      toast("error", "Rasm juda katta", "Rasm hajmi 4 MB dan oshmasin.");
+      return;
+    }
     setUploading(true);
     try {
       const url = await uploadToBucket(file, "candidate-avatars", candidateId);
@@ -259,6 +270,96 @@ export function CandidateEditor({
     } finally {
       setUploading(false);
     }
+  };
+
+  const handlePhotoDragEnter = (event: ReactDragEvent<HTMLDivElement>) => {
+    const types = Array.from(event.dataTransfer.types);
+    if (!types.some((type) => type === "Files" || type === "text/uri-list" || type === "text/html" || type.startsWith("image/"))) return;
+    event.preventDefault();
+    photoDragDepth.current += 1;
+    setPhotoDragOver(true);
+  };
+
+  const handlePhotoDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    const types = Array.from(event.dataTransfer.types);
+    if (!types.some((type) => type === "Files" || type === "text/uri-list" || type === "text/html" || type.startsWith("image/"))) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = uploading || photoDropResolving ? "none" : "copy";
+  };
+
+  const handlePhotoDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    const types = Array.from(event.dataTransfer.types);
+    if (!types.some((type) => type === "Files" || type === "text/uri-list" || type === "text/html" || type.startsWith("image/"))) return;
+    event.preventDefault();
+    photoDragDepth.current = Math.max(0, photoDragDepth.current - 1);
+    if (photoDragDepth.current === 0) setPhotoDragOver(false);
+  };
+
+  const handlePhotoDrop = async (event: ReactDragEvent<HTMLDivElement>) => {
+    const types = Array.from(event.dataTransfer.types);
+    if (!types.some((type) => type === "Files" || type === "text/uri-list" || type === "text/html" || type.startsWith("image/"))) return;
+    event.preventDefault();
+    photoDragDepth.current = 0;
+    setPhotoDragOver(false);
+    if (uploading || photoDropResolving) return;
+
+    const droppedFiles = Array.from(event.dataTransfer.files);
+    if (droppedFiles.length) {
+      const file = droppedFiles.find((item) => item.type.startsWith("image/"));
+      if (file) void uploadPhoto(file);
+      else toast("error", "Rasm turi mos emas", "JPG, PNG yoki WebP rasmni shu yerga tashlang.");
+      return;
+    }
+
+    const uriList = event.dataTransfer.getData("text/uri-list").split(/\r?\n/u).find((line) => line && !line.startsWith("#"));
+    const htmlImage = event.dataTransfer.getData("text/html").match(/<img\b[^>]*\bsrc=["']([^"']+)["']/iu)?.[1];
+    const plainText = event.dataTransfer.getData("text/plain").trim();
+    const source = uriList || htmlImage || (/^(https?:|blob:|data:image\/)/iu.test(plainText) ? plainText : "");
+    if (!source) {
+      toast("error", "Rasm olinmadi", "ChatGPT rasmni fayl sifatida bermadi. Uni avval yuklab olib, keyin shu yerga tashlang.");
+      return;
+    }
+
+    setPhotoDropResolving(true);
+    try {
+      const imageUrl = new URL(source, window.location.href);
+      if (imageUrl.protocol === "blob:" && imageUrl.origin !== window.location.origin) {
+        throw new Error("ChatGPT rasmi vaqtinchalik havola bo‘lib keldi. Rasm ustiga o‘ng tugma bosing → Copy image, keyin profil rasmi maydonini bosib ⌘V qiling. Yoki rasmni yuklab olib shu yerga tashlang.");
+      }
+      if (imageUrl.protocol !== "https:" && imageUrl.origin !== window.location.origin && imageUrl.protocol !== "data:" && imageUrl.protocol !== "blob:") {
+        throw new Error("Faqat rasm havolasini qabul qilish mumkin.");
+      }
+
+      const response = await fetch(imageUrl.toString(), { mode: "cors" });
+      if (!response.ok) throw new Error("Rasm havolasini ochib bo‘lmadi.");
+      const declaredSize = Number(response.headers.get("content-length"));
+      if (declaredSize > 4 * 1024 * 1024) throw new Error("Rasm hajmi 4 MB dan oshmasin.");
+      const blob = await response.blob();
+      const mimeType = blob.type.split(";")[0].trim().toLowerCase();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+        throw new Error("Havoladagi rasm turi mos emas. JPG, PNG yoki WebP kerak.");
+      }
+      if (blob.size > 4 * 1024 * 1024) throw new Error("Rasm hajmi 4 MB dan oshmasin.");
+
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
+      const fileName = `chatgpt-image.${extension}`;
+      await uploadPhoto(new File([blob], fileName, { type: mimeType }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Rasmni avval yuklab olib, keyin shu yerga tashlang.";
+      toast("error", "ChatGPT rasmi olinmadi", message === "Failed to fetch" ? "Brauzer ChatGPT havolasidan rasm olishga ruxsat bermadi. Uni avval qurilmaga yuklab olib, keyin shu yerga tashlang." : message);
+    } finally {
+      setPhotoDropResolving(false);
+    }
+  };
+
+  const handlePhotoPaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    const file = Array.from(event.clipboardData.items)
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .find((item): item is File => item !== null);
+    if (!file) return;
+    event.preventDefault();
+    void uploadPhoto(file);
   };
 
   const clearAll = () => {
@@ -334,16 +435,26 @@ export function CandidateEditor({
               <h2 className="font-bold text-ink">Bo‘limlarga ajratilgan ma’lumotlar</h2>
             </div>
 
-            <div className="flex items-center gap-3 rounded-[14px] border border-line bg-surface/50 p-3">
+            <div
+              onDragEnter={handlePhotoDragEnter}
+              onDragOver={handlePhotoDragOver}
+              onDragLeave={handlePhotoDragLeave}
+              onDrop={handlePhotoDrop}
+              onPaste={handlePhotoPaste}
+              tabIndex={0}
+              aria-label="Nomzod rasmi: rasmni tashlang yoki Ctrl+V bilan joylang"
+              className={`group relative flex items-center gap-3 rounded-[14px] border p-3 outline-none transition-all duration-200 ease-out motion-reduce:transition-none hover:scale-[1.015] hover:border-brand/60 hover:bg-brand/[0.06] hover:shadow-[0_8px_24px_rgba(23,163,184,0.14)] focus-visible:ring-2 focus-visible:ring-brand ${photoDragOver ? "scale-[1.025] border-brand bg-brand/10 shadow-[0_10px_30px_rgba(23,163,184,0.18)]" : "border-line bg-surface/50"}`}
+            >
               <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand/8 text-brand">
                 {data.profilePhoto ? <img src={data.profilePhoto} alt="Nomzod rasmi" className="h-full w-full object-cover" /> : <ImageIcon className="h-6 w-6" />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-ink-soft">Nomzod rasmi</p>
+                <p className="text-xs font-semibold text-ink-soft">{photoDragOver ? "Yuklash uchun rasmni tashlang" : "Nomzod rasmi"}</p>
+                <p className="mt-0.5 text-[11px] text-ink-soft">Rasmni tashlang yoki nusxalab maydonni bosib Ctrl+V / ⌘V qiling</p>
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-line bg-card px-2.5 py-1.5 text-xs font-bold text-brand focus-within:outline-2 focus-within:outline-brand">
-                  {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
-                  {uploading ? "Yuklanmoqda…" : "Rasm yuklash"}
-                  <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); }} />
+                  {uploading || photoDropResolving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+                  {uploading ? "Yuklanmoqda…" : photoDropResolving ? "Rasm olinmoqda…" : photoDragOver ? "Shu yerga tashlang" : "Rasm yuklash"}
+                  <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadPhoto(file); }} />
                 </label>
               </div>
             </div>

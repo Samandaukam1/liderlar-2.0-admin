@@ -44,6 +44,21 @@ async function currentEvidencePath(admin: Admin, { candidateId, certificateId }:
   return data?.path ?? null;
 }
 
+async function verifyAdminEvidence(admin: Admin, candidateId: string, certificateId: string, path: string, actorId: string) {
+  const { data: current, error } = await admin.from("candidate_certificates")
+    .select("id,trust,updated_at,certificate_evidence!inner(path)")
+    .eq("id", certificateId).eq("candidate_id", candidateId).eq("certificate_evidence.path", path).maybeSingle();
+  if (error || !current) return false;
+  if (current.trust === "verified") return true;
+  if (current.trust !== "pending_review") return false;
+  const result = await admin.from("candidate_certificates")
+    .update({ trust: "verified", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_note: null })
+    .eq("id", certificateId).eq("candidate_id", candidateId).eq("updated_at", current.updated_at).eq("trust", "pending_review").select("id").maybeSingle();
+  if (result.error || !result.data) return false;
+  await recordAudit("profile.certificate.trust_set", { actorId, entityId: candidateId, before: { trust: "pending_review" }, after: { trust: "verified" }, metadata: { certificate_id: certificateId, source: "admin_upload" } });
+  return true;
+}
+
 export async function POST(request: Request, context: Context) {
   const ctx = await checkPermission("candidates.edit");
   if (!ctx) return fail("Ruxsat yo‘q.", 403);
@@ -63,6 +78,7 @@ export async function POST(request: Request, context: Context) {
 
     if (input.step === "sign") {
       if (!validEvidenceMeta(input.mimeType, input.size)) return fail(EVIDENCE_TYPE_ERROR, 400);
+      if (input.mimeType === "application/pdf") return fail("PDFni brauzerda rasmga aylantirib yuklang.", 400);
       const { data: certificate, error: lookupError } = await admin.from("candidate_certificates")
         .select("id")
         .eq("id", certificateId)
@@ -84,7 +100,7 @@ export async function POST(request: Request, context: Context) {
     }
 
     const receipt = readCertificateEvidenceReceipt(input.receipt, ctx.userId);
-    if (!receipt || !validEvidencePath(receipt.path, candidateId, certificateId)) {
+    if (!receipt || receipt.mimeType === "application/pdf" || !validEvidencePath(receipt.path, candidateId, certificateId)) {
       return fail("Yuklash muddati tugagan yoki tasdiq noto‘g‘ri. Faylni qayta tanlang.", 400);
     }
 
@@ -102,6 +118,10 @@ export async function POST(request: Request, context: Context) {
 
     const current = await currentEvidencePath(admin, { candidateId, certificateId });
     if (current === receipt.path) {
+      if (!await verifyAdminEvidence(admin, candidateId, certificateId, receipt.path, ctx.userId)) return fail("Dalil saqlangan, lekin holat boshqa oynada o‘zgargan. Sahifani yangilang.", 409);
+      revalidatePath(`/candidates/${candidateId}`);
+      revalidatePath("/profil-tahrirlari");
+      refreshPublicProfiles([candidateId]);
       return Response.json({ ok: true }, { headers: privateHeaders });
     }
     if (current !== receipt.previousPath) {
@@ -109,7 +129,7 @@ export async function POST(request: Request, context: Context) {
       return fail("Dalil boshqa oynada yangilangan. Qaytadan urinib ko‘ring.", 409);
     }
 
-    // The existing cabinet RPC locks the certificate, replaces evidence, and resets its review.
+    // Keep the existing attachment RPC; approve only this exact uploaded version below.
     const { data: oldPath, error: attachError } = await admin.rpc("attach_certificate_evidence", {
       p_certificate_id: certificateId,
       p_candidate_id: candidateId,
@@ -127,10 +147,14 @@ export async function POST(request: Request, context: Context) {
       await removeCertificateEvidenceObject(admin, oldPath, candidateId, certificateId);
     }
 
+    if (!await verifyAdminEvidence(admin, candidateId, certificateId, receipt.path, ctx.userId)) {
+      revalidatePath(`/candidates/${candidateId}`);
+      return fail("Dalil saqlandi, lekin tasdiqlash tugamadi. Qayta urinib ko‘ring.", 409);
+    }
     await recordAudit("profile.certificate.evidence_attached", {
       actorId: ctx.userId,
       entityId: candidateId,
-      after: { mime_type: receipt.mimeType, size_bytes: receipt.size },
+      after: { mime_type: receipt.mimeType, size_bytes: receipt.size, trust: "verified" },
       metadata: { certificate_id: certificateId, replaced: Boolean(oldPath) },
     });
     revalidatePath(`/candidates/${candidateId}`);

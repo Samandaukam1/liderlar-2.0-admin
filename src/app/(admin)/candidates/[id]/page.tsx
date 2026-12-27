@@ -89,13 +89,14 @@ export default async function CandidateDetailPage(props: {
             .eq("candidate_id", id)
             .order("sort_order")
             .order("created_at", { ascending: true })
+            .order("id")
             .returns<Omit<ActivityCertificate, "hasEvidence">[]>(),
           canEdit
-            ? admin.from("certificate_evidence").select("certificate_id").eq("candidate_id", id)
+            ? admin.from("certificate_evidence").select("certificate_id,mime_type").eq("candidate_id", id)
             : null,
         ])
       : [null, null, null, null, null, null, null, null];
-  const certificateEvidenceIds = new Set((certificateEvidence?.data ?? []).map(({ certificate_id }) => certificate_id));
+  const certificateEvidenceMime = new Map((certificateEvidence?.data ?? []).map(({ certificate_id, mime_type }) => [certificate_id, mime_type as string]));
 
   const { data: articles } =
     tab === "articles"
@@ -261,7 +262,6 @@ export default async function CandidateDetailPage(props: {
 
           {tab === "activity" && (
             <div className="space-y-4">
-              <EntriesPanel candidateId={id} kind="achievement" entries={(achievements?.data ?? []) as EntryRow[]} canEdit={canEdit} />
               {activityCertificates?.error || certificateEvidence?.error ? (
                 <Card>
                   <h3 className="text-sm font-bold text-ink">Sertifikatlar</h3>
@@ -273,10 +273,12 @@ export default async function CandidateDetailPage(props: {
                   canEdit={canEdit}
                   certificates={(activityCertificates?.data ?? []).map((certificate) => ({
                     ...certificate,
-                    hasEvidence: certificateEvidenceIds.has(certificate.id),
+                    hasEvidence: certificateEvidenceMime.has(certificate.id),
+                    evidenceMimeType: certificateEvidenceMime.get(certificate.id) ?? null,
                   }))}
                 />
               )}
+              <EntriesPanel candidateId={id} kind="achievement" entries={(achievements?.data ?? []) as EntryRow[]} canEdit={canEdit} />
               <EntriesPanel candidateId={id} kind="education" entries={(education?.data ?? []) as EntryRow[]} canEdit={canEdit} />
               <EntriesPanel candidateId={id} kind="work" entries={(work?.data ?? []) as EntryRow[]} canEdit={canEdit} />
               <EntriesPanel candidateId={id} kind="event" entries={(events?.data ?? []) as EntryRow[]} canEdit={canEdit} />

@@ -35,6 +35,8 @@ export function CertificatePanel({
   const { toast } = useToast();
   const [state, setState] = useState<GenerationState>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [progressMessage, setProgressMessage] = useState("");
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -55,9 +57,15 @@ export function CertificatePanel({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    let progressTimer: ReturnType<typeof setInterval> | null = null;
 
     setState("loading");
     setErrorMessage(null);
+    setProgress(1);
+    setProgressMessage("Nomzod ma’lumotlari tekshirilib, sertifikat tayyorlanmoqda…");
+    progressTimer = setInterval(() => {
+      setProgress((current) => Math.min(72, current + Math.max(1, Math.ceil((72 - current) * 0.045))));
+    }, 300);
 
     try {
       const res = await fetch(`/api/admin/candidates/${candidateId}/certificate`, {
@@ -67,11 +75,35 @@ export function CertificatePanel({
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? "Sertifikat generatsiya qilinmadi.");
       }
-      const blob = await res.blob();
+      if (progressTimer) clearInterval(progressTimer);
+      progressTimer = null;
+      setProgressMessage("Sertifikat tayyor. PDF internet orqali yuklab olinmoqda…");
+      const totalBytes = Number(res.headers.get("content-length"));
+      const reader = res.body?.getReader();
+      let blob: Blob;
+      if (reader) {
+        const chunks: Uint8Array[] = [];
+        let receivedBytes = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          receivedBytes += value.byteLength;
+          if (totalBytes > 0) {
+            setProgress(72 + Math.min(27, Math.floor((receivedBytes / totalBytes) * 27)));
+          }
+        }
+        blob = new Blob(chunks, { type: res.headers.get("content-type") ?? "application/pdf" });
+      } else {
+        blob = await res.blob();
+        setProgress(99);
+      }
       if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
       const url = URL.createObjectURL(blob);
       blobUrlRef.current = url;
       setPdfBlobUrl(url);
+      setProgress(100);
+      setProgressMessage("Tayyor! Sertifikatni ko‘rishingiz yoki PDF qilib yuklab olishingiz mumkin.");
       setState("success");
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -79,6 +111,8 @@ export function CertificatePanel({
       setErrorMessage(message);
       setState("error");
       toast("error", "Sertifikat xatosi", message);
+    } finally {
+      if (progressTimer) clearInterval(progressTimer);
     }
   }
 
@@ -216,6 +250,28 @@ export function CertificatePanel({
               <div className="flex items-start gap-2 rounded-[12px] border border-coral/30 bg-coral/10 p-3.5 text-xs text-ink">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-coral" />
                 <p>{errorMessage}</p>
+              </div>
+            )}
+
+            {(state === "loading" || state === "success") && (
+              <div className="space-y-2" aria-live="polite">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <p className="text-ink-soft">{progressMessage}</p>
+                  <span className="shrink-0 font-bold tabular-nums text-ink">{progress}%</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Sertifikat tayyorlanish jarayoni"
+                  aria-valuemin={1}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
+                  className="h-2 overflow-hidden rounded-full bg-line"
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-300 ease-out ${state === "success" ? "bg-green-500" : "bg-brand"}`}
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
               </div>
             )}
 
