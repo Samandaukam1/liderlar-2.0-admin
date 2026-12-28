@@ -82,12 +82,12 @@ export function CertificatePanel({
       const reader = res.body?.getReader();
       let blob: Blob;
       if (reader) {
-        const chunks: Uint8Array[] = [];
+        const chunks: ArrayBuffer[] = [];
         let receivedBytes = 0;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          chunks.push(value);
+          chunks.push(new Uint8Array(value).buffer);
           receivedBytes += value.byteLength;
           if (totalBytes > 0) {
             setProgress(72 + Math.min(27, Math.floor((receivedBytes / totalBytes) * 27)));
