@@ -65,6 +65,14 @@ const INTAKE_PUBLIC_PREFIXES = [
    * code is what the QR on the certificate already carries.
    */
   "/api/mehr-cert",
+  /*
+   * Tashkilot vakili anketasi va administrator taklifi: egasida admin
+   * sessiyasi yo'q, huquqni havoladagi bir martalik kalit beradi. Tashkilot
+   * paneli (`/tashkilot/...`) bu ro'yxatda YO'Q — u sessiya talab qiladi.
+   */
+  "/tashkilot-anketa",
+  "/taklif",
+  "/api/encyclopedia/onboarding-upload",
 ];
 
 /**

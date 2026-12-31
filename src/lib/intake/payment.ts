@@ -33,6 +33,7 @@ import {
   type BotStatusCounts,
   type UndoCandidate,
 } from "./payment-messages";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 /**
  * To'lov tasdiqlash oqimi.
@@ -107,6 +108,8 @@ export async function findIntakesNeedingPaymentAsk(
   const { data, error } = await db
     .from("candidate_intakes")
     .select("id, full_name, phone_e164, telegram_username, submitted_at, payment_ask_count, created_by_telegram_id")
+    // To'lov faqat Liderlar.uz anketalariga tegishli, tashkilotlarnikiga emas.
+    .eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
     .is("deleted_at", null)
     .in("status", AWAITING_PAYMENT_STATUSES)
     .neq("payment_status", "paid")
@@ -313,6 +316,7 @@ export async function askPaymentForIntakes(
     .from("candidate_intakes")
     .select("id, full_name, phone_e164, telegram_username, submitted_at, payment_ask_count, payment_status, created_by_telegram_id")
     .in("id", intakeIds)
+    .eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
     .is("deleted_at", null)
     .in("status", AWAITING_PAYMENT_STATUSES)
     .order("submitted_at", { ascending: true });
@@ -859,7 +863,7 @@ export async function buildBotStatusReport(): Promise<string> {
   // Every tally is a head-only `count: exact` query — no rows cross the wire,
   // and the whole report is one round of parallel counts.
   const intakes = () =>
-    db.from("candidate_intakes").select("id", { count: "exact", head: true }).is("deleted_at", null);
+    db.from("candidate_intakes").select("id", { count: "exact", head: true }).eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID).is("deleted_at", null);
   const posts = () => db.from("candidate_social_posts").select("id", { count: "exact", head: true });
   const submitted = () => intakes().not("submitted_at", "is", null);
 

@@ -33,6 +33,7 @@ import { sendTelegramMessage } from "./telegram-api.ts";
 import { buildAutofixNotice } from "./autofix-message.ts";
 import { decideAutoRetry } from "./pipeline-retry.ts";
 import { buildCandidateArticleUrl } from "./site-origin.ts";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 /**
  * The automated post pipeline that runs two hours after a candidate submits
@@ -182,7 +183,7 @@ async function recoverStuckAiReview(now: Date): Promise<number> {
 
   const { data: stuck } = await db
     .from("candidate_intakes")
-    .select("id, status, approved_at, post_pipeline_status")
+    .select("id, status, approved_at, post_pipeline_status, encyclopedia_id")
     .eq("status", "ai_reviewing")
     .lt("updated_at", cutoff)
     .limit(20);
@@ -201,7 +202,8 @@ async function recoverStuckAiReview(now: Date): Promise<number> {
     // Tugagan yugurishni qayta navbatga solmaymiz: u ish qilib
     // bo'lgan, faqat holat ortda qolgan. Qolgan hollarda ish
     // tugamagan, shuning uchun navbatga qaytadi.
-    const requeue = pipelineStatus !== "completed";
+    // Tashkilot anketasi nashr navbatiga umuman kirmaydi: faqat holati qaytadi.
+    const requeue = pipelineStatus !== "completed" && row.encyclopedia_id === PRIMARY_ENCYCLOPEDIA_ID;
 
     await db
       .from("candidate_intakes")

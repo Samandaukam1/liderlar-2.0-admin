@@ -11,6 +11,7 @@ import { DataTableToolbar } from "@/components/admin/toolbar";
 import { CandidateMiniCard, StatusBadge, Badge } from "@/components/admin/badges";
 import { EmptyState } from "@/components/ui/feedback";
 import { daysUntil, formatDate } from "@/lib/utils";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 export const metadata = { title: "Nomzodlar" };
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ export default async function CandidatesPage(props: {
   let query = admin
     .from("candidates")
     .select("id,integration_key,slug,full_name,short_bio,avatar_url,status,is_top100,top100_position,next_update_due_at,created_at,updated_at,deleted_at,regions(name),categories(name,color)", { count: "exact" })
+    // Tashkilot ensiklopediyasidan kelgan qoralamalar shu tashkilot panelida.
+    .eq("origin_encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
     .order("created_at", { ascending: false });
 
   if (filters.status === "archived") {

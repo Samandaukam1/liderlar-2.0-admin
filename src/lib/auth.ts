@@ -62,10 +62,18 @@ export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
   };
 });
 
-/** Redirects to /login (no session) or /forbidden (no role). */
+/**
+ * Redirects to /login (no session) or /tashkilot (session without a platform
+ * role). The second case must NOT go to /login: the proxy sends a signed-in
+ * user from /login back to "/", which would loop forever. Organization admins
+ * are exactly such users, and /tashkilot also explains itself to anyone else.
+ */
 export async function requireAdmin(): Promise<AdminContext> {
   const ctx = await getAdminContext();
-  if (!ctx) redirect("/login?reason=no-access");
+  if (!ctx) {
+    const { data } = await (await createSupabaseServerClient()).auth.getUser();
+    redirect(data.user ? "/tashkilot" : "/login?reason=no-access");
+  }
   return ctx;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, LinkIcon, ShieldAlert } from "lucide-react";
 import {
   IntakeForm,
@@ -28,7 +28,11 @@ interface ResolvedState {
   feedback: { question_no: number | null; feedback_text: string; feedback_type: string }[];
   settings: { consentText: string; consentVersion: string; maxUploadBytes: number };
   photoPrompts: Record<Gender, string>;
+  /** Tashkilot ensiklopediyasi anketasi. Liderlar.uz anketasida `null`. */
+  organization?: { name: string; logoUrl: string | null } | null;
 }
+
+interface GuardianState { is_minor: boolean; guardian_name: string; guardian_phone: string; guardian_consent: boolean }
 
 function useDraftKey(): string {
   const [key] = useState(() => {
@@ -51,6 +55,10 @@ export function PublicIntake({ token }: { token: string }) {
   const [state, setState] = useState<ResolvedState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftKey = useDraftKey();
+  const [guardian, setGuardian] = useState<GuardianState>({ is_minor: false, guardian_name: "", guardian_phone: "", guardian_consent: false });
+  // Transport bir marta quriladi; yuborish paytida oxirgi qiymat kerak.
+  const guardianRef = useRef(guardian);
+  useEffect(() => { guardianRef.current = guardian; }, [guardian]);
 
   useEffect(() => {
     let alive = true;
@@ -188,7 +196,7 @@ export function PublicIntake({ token }: { token: string }) {
         // text) threw, leaving the form stuck in its "busy" state with the
         // submit button permanently disabled and nothing explaining why.
         try {
-          const r = await postJson("/api/intake/submit", c);
+          const r = await postJson("/api/intake/submit", { ...c, ...guardianRef.current });
           const j = (await r.json()) as { ok?: boolean; errors?: string[]; error?: string };
           if (j.ok) return { ok: true };
           // The route reports validation failures as `errors`, but its generic
@@ -266,6 +274,18 @@ export function PublicIntake({ token }: { token: string }) {
 
   return (
     <div className="px-4 py-8" data-intake-gender={state.gender === "female" ? "female" : "male"}>
+      {state.organization && (
+        <div className="mx-auto mb-6 flex max-w-3xl items-center gap-3 rounded-card border border-line bg-card p-4 shadow-card">
+          {state.organization.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- storage manzili dinamik
+            <img src={state.organization.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-contain" />
+          )}
+          <p className="min-w-0 text-sm text-ink-soft">
+            Siz <b className="text-ink">{state.organization.name}</b> ensiklopediyasi uchun anketa to‘ldiryapsiz. Javoblaringizni shu tashkilot ko‘rib chiqadi.
+          </p>
+        </div>
+      )}
+
       <div className="mx-auto mb-8 max-w-3xl text-center">
         <h1 className="font-display text-2xl font-semibold uppercase tracking-wide text-ink">
           Assalomu alaykum, {state.full_name}!
@@ -296,6 +316,38 @@ export function PublicIntake({ token }: { token: string }) {
         readOnly={readOnly}
         feedback={state.feedback}
       />
+
+      {state.organization && !readOnly && <GuardianCard value={guardian} onChange={setGuardian} />}
     </div>
+  );
+}
+
+/** Voyaga yetmagan nomzod: ota-ona yoki vasiy roziligisiz anketa qabul qilinmaydi. */
+function GuardianCard({ value, onChange }: { value: GuardianState; onChange: (value: GuardianState) => void }) {
+  const field = "h-11 w-full rounded-[14px] border border-line bg-card px-3.5 text-sm text-ink focus:border-brand/60 focus:outline-2 focus:outline-brand/25";
+  return (
+    <section className="mx-auto mt-6 max-w-3xl rounded-card border border-line bg-card p-5 shadow-card">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" checked={value.is_minor} onChange={(e) => onChange({ ...value, is_minor: e.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-brand)]" />
+        <span className="text-sm font-semibold text-ink">Men 18 yoshga to‘lmaganman</span>
+      </label>
+      {value.is_minor && (
+        <div className="mt-4 space-y-3">
+          <p className="text-sm text-ink-soft">Anketani yuborish uchun ota-onangiz yoki vasiyingiz roziligi kerak.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-ink-soft">Ota-ona yoki vasiyning ism-familiyasi
+              <input className={`mt-1.5 ${field}`} maxLength={160} value={value.guardian_name} onChange={(e) => onChange({ ...value, guardian_name: e.target.value })} />
+            </label>
+            <label className="text-xs font-semibold text-ink-soft">Telefon raqami
+              <input className={`mt-1.5 ${field}`} inputMode="tel" maxLength={40} placeholder="+998 90 123 45 67" value={value.guardian_phone} onChange={(e) => onChange({ ...value, guardian_phone: e.target.value })} />
+            </label>
+          </div>
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" checked={value.guardian_consent} onChange={(e) => onChange({ ...value, guardian_consent: e.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-brand)]" />
+            <span className="text-sm text-ink-soft">Ota-onam yoki vasiyim ma’lumotlarim e’lon qilinishiga rozi</span>
+          </label>
+        </div>
+      )}
+    </section>
   );
 }

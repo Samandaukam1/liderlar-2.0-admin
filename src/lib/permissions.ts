@@ -117,6 +117,15 @@ export const PERMISSIONS = [
   "legal.manage",
   "import.run",
   "export.run",
+  /*
+   * ENSIKLOPEDIYALAR (ko'p tenant). SQL nusxasi
+   * 20261231122000_encyclopedia_access.sql da. `manage` faqat super
+   * adminda: u BARCHA tashkilotlarning paneliga yozish huquqini beradi.
+   * Tashkilot adminlari bu ro'yxatda YO'Q — ular `user_roles` ga
+   * qo'shilmaydi, o'z zanjiri bor (lib/encyclopedia/context.ts).
+   */
+  "encyclopedias.view",
+  "encyclopedias.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -133,7 +142,7 @@ const VIEW_ONLY: Permission[] = PERMISSIONS.filter((p) =>
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   super_admin: PERMISSIONS,
   admin: PERMISSIONS.filter(
-    (p) => !["admins.manage", "settings.manage", "rankings.weights"].includes(p),
+    (p) => !["admins.manage", "settings.manage", "rankings.weights", "encyclopedias.manage"].includes(p),
   ) as Permission[],
   editor: [
     "dashboard.view",

@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { formatDate, timeAgo, formatNumber } from "@/lib/utils";
 import { loadAuditActors } from "@/lib/audit-actors";
 import { auditEventLabel } from "@/lib/vip/audit-events";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -78,9 +79,9 @@ async function getDashboardData(): Promise<DashboardData> {
     journalRow,
     auditRows,
   ] = await Promise.allSettled([
-    admin.from("candidates").select("id", { count: "exact", head: true }).is("deleted_at", null),
+    admin.from("candidates").select("id", { count: "exact", head: true }).eq("origin_encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID).is("deleted_at", null),
     admin.from("candidates").select("id", { count: "exact", head: true }).eq("status", "published").is("deleted_at", null),
-    admin.from("candidates").select("id", { count: "exact", head: true }).eq("status", "draft").is("deleted_at", null),
+    admin.from("candidates").select("id", { count: "exact", head: true }).eq("status", "draft").eq("origin_encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID).is("deleted_at", null),
     admin.from("applications").select("id", { count: "exact", head: true }).eq("status", "new"),
     admin.from("monthly_updates").select("id", { count: "exact", head: true }).in("status", ["submitted", "under_review"]),
     admin.from("candidates").select("id", { count: "exact", head: true }).lte("next_update_due_at", now).eq("status", "published").is("deleted_at", null),

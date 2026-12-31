@@ -303,6 +303,23 @@ create or replace trigger trg_candidates_sync_memberships after insert or update
   for each row execute function public.candidates_sync_memberships();
 
 /*
+ * Nomzod anketani yuborganda tashkilot arizasi SHU TRANZAKSIYADA "yangi"
+ * bo'ladi: anketa yuborilgan, ariza esa "havola yuborilgan" bo'lib qolmaydi.
+ */
+create or replace function public.candidate_intakes_sync_application()
+returns trigger language plpgsql security definer set search_path = 'public' as $$
+begin
+  update encyclopedia_applications set status = 'submitted', submitted_at = coalesce(new.submitted_at, now()), consent_at = case when new.consent_given then coalesce(new.consent_at, now()) end,
+    contact_phone = left(new.phone_e164, 40), contact_telegram = left(new.telegram_username, 64), full_name = left(new.full_name, 160)
+  where intake_id = new.id and encyclopedia_id = new.encyclopedia_id and status in ('link_sent', 'needs_info');
+  return null;
+end;
+$$;
+create or replace trigger trg_candidate_intakes_sync_application after update of status on public.candidate_intakes
+  for each row when (new.encyclopedia_id <> '00000000-0000-4000-8000-000000000001' and new.status = 'submitted' and old.status is distinct from 'submitted')
+  execute function public.candidate_intakes_sync_application();
+
+/*
  * BACKFILL. `p_dry_run = true` hech narsa yozmaydi, faqat qamrovni aytadi.
  * Takror ishga tushirish xavfsiz: mavjud a'zolikka tegmaydi.
  */

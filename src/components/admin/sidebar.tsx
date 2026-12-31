@@ -50,8 +50,8 @@ function NavList({
           <ul className="space-y-0.5">
             {group.items.map((item) => {
               const active =
-                item.href === "/"
-                  ? pathname === "/"
+                item.href === "/" || item.exact
+                  ? pathname === item.href
                   : pathname.startsWith(item.href);
               return (
                 <li key={item.href}>

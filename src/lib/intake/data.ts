@@ -8,6 +8,7 @@ import {
   SETTINGS_KEYS,
 } from "./constants";
 import type { IntakeForSave } from "./answers";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 /* ----------------------------- settings ----------------------------- */
 
@@ -130,11 +131,16 @@ export async function resolveActiveLink(rawToken: string): Promise<ResolvedLink 
   // Only serve links whose intake is still open to editing.
   const { data: intake } = await admin
     .from("candidate_intakes")
-    .select("id, status, deleted_at, template_id, current_question_no, last_completed_question_no")
+    .select("id, status, deleted_at, template_id, current_question_no, last_completed_question_no, encyclopedia_id")
     .eq("id", link.intake_id)
     .maybeSingle();
   if (!intake || intake.deleted_at) return null;
   if (!["draft", "needs_clarification"].includes(intake.status as string)) return null;
+  // To'xtatilgan yoki arxivlangan tashkilotning havolasi ham ishlamaydi.
+  if (intake.encyclopedia_id !== PRIMARY_ENCYCLOPEDIA_ID) {
+    const { data: tenant } = await admin.from("encyclopedias").select("status").eq("id", intake.encyclopedia_id).maybeSingle();
+    if (tenant?.status !== "active") return null;
+  }
 
   return {
     linkId: link.id as string,

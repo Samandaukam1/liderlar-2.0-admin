@@ -65,6 +65,12 @@ export async function createIntakeRecord(input: {
   actorId: string | null;
   origin?: string;
   creatorTelegramId?: number | null;
+  /**
+   * Tashkilot ensiklopediyasi. Berilmasa anketa Liderlar.uz niki (baza
+   * standarti). Qiymatni chaqiruvchi SERVERDA, tekshirilgan ruxsatdan
+   * aniqlaydi — hech qachon mijoz parametri emas.
+   */
+  encyclopediaId?: string;
 }): Promise<{ ok: boolean; error?: string; intakeId?: string }> {
   const fullName = input.fullName.trim();
   if (fullName.length < 3) return { ok: false, error: "Ism familiya kiritilishi shart (kamida 3 belgi)" };
@@ -84,6 +90,7 @@ export async function createIntakeRecord(input: {
       created_by: input.actorId,
       assigned_admin: input.actorId,
       created_by_telegram_id: input.creatorTelegramId ?? null,
+      ...(input.encyclopediaId ? { encyclopedia_id: input.encyclopediaId } : {}),
     })
     .select("id")
     .single();

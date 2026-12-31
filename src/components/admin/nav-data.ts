@@ -39,6 +39,13 @@ import {
   History,
   Ticket,
   BadgePercent,
+  Landmark,
+  FolderPlus,
+  PencilLine,
+  ListChecks,
+  Shapes,
+  Globe,
+  Blocks,
   type LucideIcon,
 } from "lucide-react";
 
@@ -48,6 +55,8 @@ export interface NavItem {
   icon: LucideIcon;
   permission: Permission;
   keywords?: string;
+  /** Faqat aynan shu manzilda "faol": ichki bo'limlari alohida band bo'lgan sahifa uchun. */
+  exact?: boolean;
 }
 
 export interface NavGroup {
@@ -92,6 +101,23 @@ export const NAV_GROUPS: NavGroup[] = [
       // Liderlar 1.0 arxivi — 2.0 nomzodlaridan ATAYLAB alohida yozuv turi
       // (legacy_posts jadvali), shuning uchun alohida bo'lim.
       { label: "Liderlar 1.0 postlari", href: "/liderlar-1-0", icon: History, permission: "candidates.view", keywords: "legacy arxiv eski sayt tilda nomzodlar import 1.0" },
+    ],
+  },
+  {
+    label: "Ensiklopediyalar",
+    items: [
+      { label: "Dashboard", href: "/ensiklopediyalar", icon: Landmark, permission: "encyclopedias.view", keywords: "ensiklopediya tashkilot tenant universitet", exact: true },
+      { label: "Yangi ensiklopediya", href: "/ensiklopediyalar/yangi", icon: FolderPlus, permission: "encyclopedias.manage", keywords: "tashkilot yaratish universitet maktab" },
+      { label: "Havola orqali ma’lumot olish", href: "/ensiklopediyalar/havolalar", icon: Link2, permission: "encyclopedias.manage", keywords: "tashkilot vakili anketa havola" },
+      { label: "Qo‘lda qo‘shish", href: "/ensiklopediyalar/qolda", icon: PencilLine, permission: "encyclopedias.manage", keywords: "tashkilot forma" },
+      { label: "Ensiklopediyalar nazorati", href: "/ensiklopediyalar/nazorat", icon: ListChecks, permission: "encyclopedias.view", keywords: "royxat holat faol toxtatish arxiv" },
+      { label: "Tashkilot turlari", href: "/ensiklopediyalar/turlar", icon: Shapes, permission: "encyclopedias.view", keywords: "universitet maktab akademiya tur" },
+      { label: "Administratorlar", href: "/ensiklopediyalar/administratorlar", icon: Users, permission: "encyclopedias.view", keywords: "tashkilot admin taklif" },
+      { label: "Rollar va ruxsatlar", href: "/ensiklopediyalar/rollar", icon: ShieldCheck, permission: "encyclopedias.view", keywords: "rol ruxsat owner editor moderator" },
+      { label: "Domenlar", href: "/ensiklopediyalar/domenlar", icon: Globe, permission: "encyclopedias.view", keywords: "domen subdomen dns ssl" },
+      { label: "Modullar", href: "/ensiklopediyalar/modullar", icon: Blocks, permission: "encyclopedias.view", keywords: "modul yoqish ochirish" },
+      { label: "Brendlash", href: "/ensiklopediyalar/brendlash", icon: Palette, permission: "encyclopedias.view", keywords: "dizayn rang shrift uslub" },
+      { label: "Faoliyat tarixi", href: "/ensiklopediyalar/faoliyat", icon: ScrollText, permission: "encyclopedias.view", keywords: "audit tarix jurnal" },
     ],
   },
   {

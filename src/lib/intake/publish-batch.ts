@@ -21,6 +21,7 @@ import {
 } from "./batch-messages";
 import { findPublishedNamesake, NAMESAKE_SKIP_MESSAGE } from "./namesake";
 import { findBlacklistedSlugs, isBlacklisted } from "./blacklist";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 /**
  * Boshqariladigan batch chop etish.
@@ -137,6 +138,7 @@ export async function loadPublishQueue(
     .select(
       "id, full_name, phone_e164, telegram_username, submitted_at, status, payment_status, payment_ask_count, post_pipeline_status, post_pipeline_error, candidate_id",
     )
+    .eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
     .is("deleted_at", null)
     .in("status", QUEUE_STATUSES)
     .not("submitted_at", "is", null)

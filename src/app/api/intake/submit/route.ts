@@ -8,6 +8,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { canAdvanceAnswer, type AnswerState } from "@/lib/intake/constants";
 import { askPaymentOnSubmit } from "@/lib/intake/payment";
 import { onIntakeSubmitted } from "@/lib/sales/flow/engine";
+import { getIntakeTenant, onOrgIntakeSubmitted, saveOrgGuardian } from "@/lib/encyclopedia/intake-bridge";
+import { ORG_CONSENT_VERSION, parseGuardian } from "@/lib/encyclopedia/consent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +35,11 @@ export async function POST(request: NextRequest) {
 
   const resolved = await resolveActiveLink(rawToken);
   if (!resolved) return jsonError(404, "Havola yaroqsiz yoki muddati tugagan");
+
+  // Tashkilot anketasi: tenant havolaga bog'langan yozuvdan olinadi, so'rovdan emas.
+  const tenant = await getIntakeTenant(resolved.intakeId);
+  const guardian = tenant ? parseGuardian(body) : null;
+  if (guardian && !guardian.ok) return noStoreJson({ ok: false, errors: guardian.errors }, 422);
 
   const admin = createSupabaseAdminClient();
   const settings = await getIntakeSettings();
@@ -108,12 +115,14 @@ export async function POST(request: NextRequest) {
       telegram_username: contact.telegram,
       instagram_username: contact.instagram,
       consent_given: true,
-      consent_text_version: settings.consentVersion,
+      consent_text_version: tenant ? ORG_CONSENT_VERSION : settings.consentVersion,
       consent_at: new Date().toISOString(),
       consent_ip_hash: clientIpHash(request.headers),
     })
     .eq("id", resolved.intakeId);
   if (contactSaveError) return jsonError(500, "Yakuniy ma’lumotlarni saqlab bo‘lmadi");
+
+  if (tenant && guardian?.ok) await saveOrgGuardian(tenant, resolved.intakeId, guardian.value);
 
   const { data: result, error } = await admin.rpc("submit_candidate_intake", {
     p_intake: resolved.intakeId,
@@ -130,6 +139,18 @@ export async function POST(request: NextRequest) {
     .update({ is_resolved: true })
     .eq("intake_id", resolved.intakeId)
     .eq("is_resolved", false);
+
+  /*
+   * TASHKILOT ANKETASI SHU YERDA TUGAYDI: to'lov savoli va sotuv oqimi faqat
+   * Liderlar.uz uchun. Ariza holatini baza triggeri anketa bilan birga
+   * o'zgartirdi; bu yerda faqat jurnal va tashkilot adminlariga xabar.
+   */
+  if (tenant) {
+    await onOrgIntakeSubmitted(tenant, resolved.intakeId).catch((err: unknown) => {
+      console.error("[intake-submit] tashkilot xabari:", err instanceof Error ? err.message : String(err));
+    });
+    return noStoreJson({ ok: true });
+  }
 
   // The editorial team is asked about payment straight away rather than at the
   // next two-hourly sweep. It is deliberately awaited — a fire-and-forget

@@ -717,6 +717,31 @@ begin
 end;
 $$;
 
+/*
+ * PANEL ESHIGI. Joriy foydalanuvchining shu tashkilotdagi AMALDAGI ruxsatlari.
+ * Ro'yxat RLS bilan bitta funksiyadan (`encyclopedia_ids_with`) hisoblanadi —
+ * panel ko'rsatgan tugma bilan baza ruxsat bergan amal ajralib ketmaydi.
+ */
+create or replace function public.encyclopedia_my_access(p_slug text)
+returns jsonb language sql stable security definer set search_path = 'public' as $$
+  select jsonb_build_object('id', e.id, 'slug', e.slug, 'name', e.name, 'short_name', e.short_name, 'status', e.status,
+    'status_reason', e.status_reason, 'type_name', t.name,
+    'logo_url', coalesce(b.published #>> '{identity,logoUrl}', b.draft #>> '{identity,logoUrl}'),
+    'host', (select d.hostname from encyclopedia_domains d where d.encyclopedia_id = e.id and d.is_primary),
+    'admin_id', a.id, 'role', a.role_slug, 'role_name', r.name, 'role_rank', case when has_permission('encyclopedias.manage') then 1000 else coalesce(r.rank, 0) end,
+    'platform', has_permission('encyclopedias.view') or has_permission('encyclopedias.manage'),
+    'permissions', (select coalesce(jsonb_agg(p.key order by p.sort_order), '[]'::jsonb) from encyclopedia_permissions p
+      where e.id in (select encyclopedia_ids_with(p.key))),
+    'modules', (select coalesce(jsonb_object_agg(m.module_key, m.state), '{}'::jsonb) from encyclopedia_modules m where m.encyclopedia_id = e.id))
+  from encyclopedias e
+  join encyclopedia_types t on t.slug = e.type_slug
+  left join encyclopedia_branding b on b.encyclopedia_id = e.id
+  left join encyclopedia_admins a on a.encyclopedia_id = e.id and a.user_id = auth.uid() and a.status = 'active'
+  left join encyclopedia_roles r on r.slug = a.role_slug
+  where e.slug = lower(p_slug) and not e.is_primary and auth.uid() is not null
+    and e.id in (select encyclopedia_ids_with('dashboard.view'))
+$$;
+
 /* Foydalanuvchi kabineti: o'z a'zoliklari va arizalari. */
 create or replace function public.encyclopedia_my_overview()
 returns jsonb language sql stable security definer set search_path = 'public' as $$
@@ -885,7 +910,7 @@ declare f record;
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
     and (p.proname like 'encyclopedia%' or p.proname in ('primary_encyclopedia_id', 'candidates_set_origin_encyclopedia', 'candidates_block_foreign_publish',
-      'candidates_sync_memberships', 'candidate_intakes_tenant_is_fixed'))
+      'candidates_sync_memberships', 'candidate_intakes_tenant_is_fixed', 'candidate_intakes_sync_application'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     execute format('grant execute on function %s to service_role', f.sig);
@@ -895,7 +920,7 @@ begin
     elsif f.proname in ('encyclopedia_ids_with', 'encyclopedia_can', 'encyclopedia_module_on', 'encyclopedia_publish_branding', 'encyclopedia_restore_branding', 'encyclopedia_set_module',
       'encyclopedia_invite_admin', 'encyclopedia_revoke_invite', 'encyclopedia_accept_invite', 'encyclopedia_update_admin', 'encyclopedia_apply', 'encyclopedia_withdraw_application',
       'encyclopedia_review_application', 'encyclopedia_set_membership', 'encyclopedia_application_matches', 'encyclopedia_members_page', 'encyclopedia_admins_list',
-      'encyclopedia_stats', 'encyclopedia_platform_stats', 'encyclopedia_my_overview', 'primary_encyclopedia_id') then
+      'encyclopedia_stats', 'encyclopedia_platform_stats', 'encyclopedia_my_overview', 'encyclopedia_my_access', 'primary_encyclopedia_id') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;

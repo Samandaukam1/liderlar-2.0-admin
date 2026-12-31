@@ -201,12 +201,28 @@ select public.promote_candidate_intake('d0000000-0000-4000-8000-000000000001', n
 select pg_temp.ok('yangi profil o‘z tenantini biladi', (select origin_encyclopedia_id = (select a from ids) and status = 'draft' from public.candidates where slug = 'yangi-nomzod-test'));
 select pg_temp.denied('Liderlar.uz da avtomatik nashr etilmaydi', 'update public.candidates set status = ''published'' where slug = ''yangi-nomzod-test''');
 
+-- ---------- Panel eshigi ----------
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.ok('panel o‘z tashkilotida ochiladi', (public.encyclopedia_my_access('test-univ-a') -> 'permissions') ? 'members.manage');
+select pg_temp.ok('panel boshqa tashkilotda ochilmaydi', public.encyclopedia_my_access('test-univ-b') is null);
+select pg_temp.ok('asosiy tenant paneli tashkilot adminiga yo‘q', public.encyclopedia_my_access('liderlar') is null);
+select pg_temp.as_anon();
+select pg_temp.denied('anon panel ruxsatini so‘ray olmaydi', 'select public.encyclopedia_my_access(''test-univ-a'')');
+
+-- ---------- Anketa yuborilishi arizani shu tranzaksiyada yangilaydi ----------
+select pg_temp.as_service();
+insert into public.candidate_intakes (id, intake_method, full_name, encyclopedia_id, status) select 'd0000000-0000-4000-8000-000000000002', 'secure_link', 'Ikkinchi Nomzod', a, 'draft' from ids;
+insert into public.encyclopedia_applications (encyclopedia_id, source, status, intake_id, full_name) select a, 'panel_link', 'link_sent', 'd0000000-0000-4000-8000-000000000002', 'Ikkinchi Nomzod' from ids;
+update public.candidate_intakes set status = 'submitted', submitted_at = now(), consent_given = true, consent_at = now(), phone_e164 = '+998901110000' where id = 'd0000000-0000-4000-8000-000000000002';
+select pg_temp.ok('ariza avtomatik "yangi" bo‘ladi', (select status = 'submitted' and consent_at is not null and contact_phone = '+998901110000' from public.encyclopedia_applications where intake_id = 'd0000000-0000-4000-8000-000000000002'));
+
 -- ---------- To'xtatish va arxiv ma'lumotni o'chirmaydi ----------
 select public.encyclopedia_set_status(a, 'suspended', 'sinov', 'a0000000-0000-4000-8000-000000000001') from ids;
 select pg_temp.as_anon();
 select pg_temp.ok('to‘xtatilgan sayt yopiq', public.encyclopedia_public_config('test-univ-a') is null);
 select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
 select pg_temp.ok('to‘xtatilganda ko‘rish mumkin', (select count(*) > 0 from public.encyclopedia_memberships));
+select pg_temp.ok('to‘xtatilganda panel faqat ko‘rish rejimida', not exists (select 1 from jsonb_array_elements_text(public.encyclopedia_my_access('test-univ-a') -> 'permissions') p where p not like '%.view'));
 select pg_temp.denied('to‘xtatilganda yozish yopiq', 'update public.encyclopedia_memberships set faculty = ''x''');
 select pg_temp.as_service();
 select pg_temp.ok('ma’lumot joyida', (select count(*) = 1 from public.encyclopedia_memberships where encyclopedia_id = (select a from ids)));

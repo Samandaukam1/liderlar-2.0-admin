@@ -5,6 +5,8 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { isOrgAdmin } from "@/lib/encyclopedia/context";
+import { resolveInvite } from "@/lib/encyclopedia/public-links";
 
 const credentialsSchema = z.object({
   email: z.string().email("Email noto‘g‘ri formatda"),
@@ -49,7 +51,22 @@ export async function signInAction(
     .eq("user_id", data.user.id)
     .limit(1);
 
+  const rawNext = formData.get("next");
+  // Faqat shu saytdagi yo'l: "//boshqa.sayt" tashqariga olib chiqardi.
+  const next = typeof rawNext === "string" && /^\/(?![/\\])/.test(rawNext) ? rawNext : null;
+
   if (!roleRows || roleRows.length === 0) {
+    /*
+     * TASHKILOT ADMINI. `user_roles` da yo'q va bo'lmasligi ham kerak
+     * (`is_admin()` uni platforma admini deb bilardi). U faqat o'z
+     * tashkilot paneliga yoki o'z taklifini qabul qilishga kiradi.
+     */
+    const invite = next?.match(/^\/taklif\/([A-Za-z0-9_-]{43})$/);
+    const invited = invite ? (await resolveInvite(invite[1]))?.email === data.user.email?.toLowerCase() : false;
+    if (invited || (await isOrgAdmin(data.user.id))) {
+      await logAudit({ actorId: data.user.id, action: "auth.login", entityType: "auth", severity: "info", metadata: { scope: "encyclopedia" } });
+      redirect(next && /^\/(tashkilot|taklif)(\/|$)/.test(next) ? next : "/tashkilot");
+    }
     await supabase.auth.signOut();
     await logAudit({
       actorId: data.user.id,
@@ -68,8 +85,7 @@ export async function signInAction(
     severity: "info",
   });
 
-  const next = formData.get("next");
-  redirect(typeof next === "string" && next.startsWith("/") ? next : "/");
+  redirect(next ?? "/");
 }
 
 export async function signOutAction(): Promise<void> {

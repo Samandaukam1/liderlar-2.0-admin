@@ -13,6 +13,7 @@ import { DataTableToolbar } from "@/components/admin/toolbar";
 import { findScriptSearchMatches } from "@/lib/candidate-script-search";
 import { parseCalendarDate, tashkentDayRangeForDate } from "@/lib/tashkent-day";
 import { CreatedDateFilter } from "./created-date-filter";
+import { PRIMARY_ENCYCLOPEDIA_ID } from "@/lib/encyclopedia/config";
 
 export const metadata = { title: "Nomzod anketalari" };
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export default async function IntakesPipelinePage(props: {
   let query = admin
     .from("candidate_intakes")
     .select("id, full_name, intake_method, status, phone_e164, telegram_username, last_autosave_at, updated_at", { count: "exact" })
+    .eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false });
 
@@ -64,6 +66,7 @@ export default async function IntakesPipelinePage(props: {
       const matches = await findScriptSearchMatches(q, (offset, end) => {
         let request = admin.from("candidate_intakes")
           .select("id,full_name", offset === 0 ? { count: "exact" } : {})
+          .eq("encyclopedia_id", PRIMARY_ENCYCLOPEDIA_ID)
           .is("deleted_at", null)
           .order("updated_at", { ascending: false }).order("id", { ascending: false });
         if (tab.method) request = request.eq("intake_method", tab.method);
