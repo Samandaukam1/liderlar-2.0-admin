@@ -53,7 +53,7 @@ export default async function EncyclopediaControlPage({ searchParams }: { search
       ]} />
       {error ? <ErrorState title="Ro‘yxat olinmadi" description={error.message} /> : (
         <>
-          <DataTable columns={columns} rows={(data ?? []) as unknown as Row[]} rowHref={(r) => `/ensiklopediyalar/nazorat/${r.id}`} empty={<EmptyState icon={<Landmark className="h-7 w-7" />} title="Ensiklopediya topilmadi" description="Qidiruv yoki filtrni o‘zgartirib ko‘ring." />} />
+          <DataTable rowPrefetch={false} columns={columns} rows={(data ?? []) as unknown as Row[]} rowHref={(r) => `/ensiklopediyalar/nazorat/${r.id}`} empty={<EmptyState icon={<Landmark className="h-7 w-7" />} title="Ensiklopediya topilmadi" description="Qidiruv yoki filtrni o‘zgartirib ko‘ring." />} />
           <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} />
         </>
       )}

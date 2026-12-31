@@ -37,7 +37,7 @@ export default async function ApplicationsPage({ params, searchParams }: SlugPag
     <>
       <PageHeader title="Arizalar" description="Havola, sayt, Telegram va Liderlar kabinetidan kelgan arizalar." actions={ctx.can("applications.link") && ctx.org.status === "active" ? <ApplicationLinkForm slug={ctx.org.slug} /> : null} />
       <DataTableToolbar searchPlaceholder="Ism-familiya…" filters={[{ key: "holat", label: "Holat", options: Object.entries(APPLICATION_STATUS).map(([value, m]) => ({ value, label: m.label })) }, { key: "manba", label: "Manba", options: Object.entries(APPLICATION_SOURCE).map(([value, label]) => ({ value, label })) }]} />
-      <DataTable columns={columns} rows={rows} rowHref={(r) => `/tashkilot/${ctx.org.slug}/arizalar/${r.id}`} empty={<EmptyState icon={<ClipboardList className="h-7 w-7" />} title={q || filters.holat || filters.manba ? "Mos ariza topilmadi" : "Hali ariza yo‘q"} description={q || filters.holat || filters.manba ? "Filtrni o‘zgartirib ko‘ring." : "Nomzodga havola yuboring yoki saytdagi “Ariza qoldirish” sahifasini tarqating."} />} />
+      <DataTable rowPrefetch={false} columns={columns} rows={rows} rowHref={(r) => `/tashkilot/${ctx.org.slug}/arizalar/${r.id}`} empty={<EmptyState icon={<ClipboardList className="h-7 w-7" />} title={q || filters.holat || filters.manba ? "Mos ariza topilmadi" : "Hali ariza yo‘q"} description={q || filters.holat || filters.manba ? "Filtrni o‘zgartirib ko‘ring." : "Nomzodga havola yuboring yoki saytdagi “Ariza qoldirish” sahifasini tarqating."} />} />
       <Pagination page={page} pageSize={PAGE_SIZE} total={result.count ?? 0} />
     </>
   );

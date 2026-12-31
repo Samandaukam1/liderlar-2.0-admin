@@ -34,7 +34,7 @@ export default async function OrganizationArticlesPage({ params, searchParams }:
     <>
       <PageHeader title="Maqolalar" description="Tashkilot saytidagi maqola va yangiliklar." actions={ctx.can("articles.manage") ? <Link href={`${base}/yangi`} className="inline-flex h-10 items-center gap-2 rounded-[14px] bg-brand px-4 text-sm font-bold text-white"><Plus className="h-4 w-4" />Yangi maqola</Link> : null} />
       <DataTableToolbar searchPlaceholder="Sarlavha…" filters={[{ key: "holat", label: "Holat", options: ["draft", "published", "archived"].map((value) => ({ value, label: CONTENT_STATUS[value].label })) }]} />
-      <DataTable columns={columns} rows={(must(result) ?? []) as Row[]} rowHref={(r) => `${base}/${r.id}`} empty={<EmptyState icon={<FileText className="h-7 w-7" />} title={q || filters.holat ? "Mos maqola yo‘q" : "Hali maqola yo‘q"} description={q || filters.holat ? "Filtrni o‘zgartirib ko‘ring." : "Birinchi maqolani yozing, tayyor bo‘lgach nashr qilasiz."} />} />
+      <DataTable rowPrefetch={false} columns={columns} rows={(must(result) ?? []) as Row[]} rowHref={(r) => `${base}/${r.id}`} empty={<EmptyState icon={<FileText className="h-7 w-7" />} title={q || filters.holat ? "Mos maqola yo‘q" : "Hali maqola yo‘q"} description={q || filters.holat ? "Filtrni o‘zgartirib ko‘ring." : "Birinchi maqolani yozing, tayyor bo‘lgach nashr qilasiz."} />} />
       <Pagination page={page} pageSize={PAGE_SIZE} total={result.count ?? 0} />
     </>
   );

@@ -45,7 +45,7 @@ export default async function OnboardingLinksPage({ searchParams }: { searchPara
       <DataTableToolbar searchPlaceholder="Tashkilot nomi…" filters={[{ key: "holat", label: "Holat", options: Object.entries(ONBOARDING_STATUS).map(([value, m]) => ({ value, label: m.label })) }]} />
       {error ? <ErrorState title="Ro‘yxat olinmadi" description={error.message} /> : (
         <>
-          <DataTable columns={columns} rows={(data ?? []) as Row[]} rowHref={(r) => `/ensiklopediyalar/havolalar/${r.id}`}
+          <DataTable rowPrefetch={false} columns={columns} rows={(data ?? []) as Row[]} rowHref={(r) => `/ensiklopediyalar/havolalar/${r.id}`}
             empty={<EmptyState icon={<Link2 className="h-7 w-7" />} title={q || filters.holat ? "Mos havola topilmadi" : "Hali havola yaratilmagan"} description="“Havola yaratish” tugmasi orqali tashkilot vakiliga anketa yuboring." />} />
           <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} />
         </>

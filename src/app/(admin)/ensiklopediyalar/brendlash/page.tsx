@@ -43,7 +43,7 @@ export default async function BrandingOverviewPage({ searchParams }: { searchPar
                   <p className="mt-3 text-sm text-ink-soft">{STYLES.find((s) => s.id === theme.style)?.label}, {b?.published_version ? `${b.published_version}-versiya, ${timeAgo(b.published_at)}` : "hali nashr qilinmagan"}</p>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <Badge accent={!b?.published_version ? "lavender" : pendingDraft ? "amber" : "mint"}>{!b?.published_version ? "Qoralama" : pendingDraft ? "Nashr qilinmagan o‘zgarish bor" : "Nashr qilingan"}</Badge>
-                    {ctx.permissions.has("encyclopedias.manage") ? <Link href={`/tashkilot/${r.slug}/brendlash`} className="text-sm font-bold text-brand hover:underline">Tahrirlash</Link> : null}
+                    {ctx.permissions.has("encyclopedias.manage") ? <Link href={`/tashkilot/${r.slug}/brendlash`} prefetch={false} className="text-sm font-bold text-brand hover:underline">Tahrirlash</Link> : null}
                   </div>
                 </div>
               </article>

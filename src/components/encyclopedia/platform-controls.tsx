@@ -67,7 +67,7 @@ export function RoleMatrix({ roles, permissions, granted, editable }: { roles: {
   const groups = [...new Set(permissions.map((p) => p.group_label))];
   return (
     <div className="overflow-x-auto rounded-table border border-line bg-card shadow-card">
-      <table className="w-full min-w-[860px] border-collapse text-sm">
+      <table className="w-full min-w-[640px] border-collapse text-sm sm:min-w-[860px]">
         <thead><tr className="border-b border-line bg-surface/90">
           <th className="sticky left-0 z-10 bg-surface px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-ink-soft">Ruxsat</th>
           {roles.map((r) => <th key={r.slug} title={r.description ?? undefined} className="px-3 py-3 text-center text-xs font-bold text-ink">{r.name}</th>)}
@@ -77,7 +77,7 @@ export function RoleMatrix({ roles, permissions, granted, editable }: { roles: {
             <tr><th colSpan={roles.length + 1} className="border-b border-line bg-surface/50 px-4 py-2 text-left text-xs font-bold text-brand">{group}</th></tr>
             {permissions.filter((p) => p.group_label === group).map((p) => (
               <tr key={p.key} className="border-b border-line/60 last:border-0">
-                <td className="sticky left-0 z-10 bg-card px-4 py-2.5 font-semibold text-ink">{p.label}</td>
+                <td className="sticky left-0 z-10 w-[38vw] min-w-[9rem] bg-card px-4 py-2.5 font-semibold text-ink sm:w-auto">{p.label}</td>
                 {roles.map((r) => {
                   const on = set.has(`${r.slug}:${p.key}`);
                   const fixed = r.slug === "owner" || (p.key === "admins.manage" && r.slug !== "admin");

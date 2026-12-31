@@ -25,7 +25,7 @@ export default async function OrganizationStatistics({ params }: SlugPage) {
       <section className="mt-6 grid gap-4 xl:grid-cols-2">
         <ChartCard title="A’zolar o‘sishi" subtitle="Oylar bo‘yicha, so‘nggi 12 oy"><ViewsAreaChart data={stats.growth} /></ChartCard>
         <ChartCard title="Arizalar natijasi" subtitle={decided ? `Ko‘rib chiqilgan ${decided} ta arizadan ${Math.round((stats.applications.approved / decided) * 100)}% tasdiqlangan` : "Hali ko‘rib chiqilgan ariza yo‘q"}>
-          <CategoryBarChart data={[{ label: "Tasdiqlangan", value: stats.applications.approved }, { label: "Kutilmoqda", value: stats.applications.open }, { label: "Havola yuborilgan", value: stats.applications.link_sent }, { label: "Rad etilgan", value: stats.applications.rejected }]} />
+          {stats.applications.approved + stats.applications.open + stats.applications.link_sent + stats.applications.rejected === 0 ? <EmptyState icon={<BarChart3 className="h-7 w-7" />} title="Hali ariza yo‘q" description="Nomzodga havola yuborilgach, natija shu yerda chiqadi." /> : <CategoryBarChart data={[{ label: "Tasdiqlangan", value: stats.applications.approved }, { label: "Kutilmoqda", value: stats.applications.open }, { label: "Havola yuborilgan", value: stats.applications.link_sent }, { label: "Rad etilgan", value: stats.applications.rejected }]} />}
         </ChartCard>
         <ChartCard title="Fakultet va yo‘nalishlar" subtitle="Tasdiqlangan a’zolar">
           {stats.faculties.length ? <CategoryBarChart data={stats.faculties} /> : <EmptyState icon={<BarChart3 className="h-7 w-7" />} title="Ma’lumot yo‘q" description="A’zolarga fakultet yoki yo‘nalish yozilgach, taqsimot shu yerda chiqadi." />}

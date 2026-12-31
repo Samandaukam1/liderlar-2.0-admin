@@ -31,7 +31,7 @@ export default async function MembersPage({ params, searchParams }: SlugPage) {
     <>
       <PageHeader title="Nomzodlar" description="Shu ensiklopediya a’zolari. Bir odam boshqa ensiklopediyalarda ham bo‘lishi mumkin, u yerdagi ma’lumot bu yerda ko‘rinmaydi." actions={ctx.can("applications.link") && ctx.moduleOn("applications") && ctx.org.status === "active" ? <ApplicationLinkForm slug={ctx.org.slug} /> : null} />
       <DataTableToolbar searchPlaceholder="Ism, fakultet yoki lavozim…" filters={[{ key: "holat", label: "Holat", options: Object.entries(MEMBERSHIP_STATUS).map(([value, m]) => ({ value, label: m.label })) }, { key: "tartib", label: "Tartib", options: SORTS }]} />
-      <DataTable columns={columns} rows={rows} rowHref={(r) => `/tashkilot/${ctx.org.slug}/nomzodlar/${r.id}`} empty={<EmptyState icon={<Users className="h-7 w-7" />} title={q || filters.holat ? "Mos a’zo topilmadi" : "Hali a’zo yo‘q"} description={q || filters.holat ? "Qidiruv yoki filtrni o‘zgartirib ko‘ring." : "Nomzodga anketa havolasini yuboring yoki saytdan kelgan arizani tasdiqlang."} />} />
+      <DataTable rowPrefetch={false} columns={columns} rows={rows} rowHref={(r) => `/tashkilot/${ctx.org.slug}/nomzodlar/${r.id}`} empty={<EmptyState icon={<Users className="h-7 w-7" />} title={q || filters.holat ? "Mos a’zo topilmadi" : "Hali a’zo yo‘q"} description={q || filters.holat ? "Qidiruv yoki filtrni o‘zgartirib ko‘ring." : "Nomzodga anketa havolasini yuboring yoki saytdan kelgan arizani tasdiqlang."} />} />
       <Pagination page={page} pageSize={PAGE_SIZE} total={total} />
     </>
   );

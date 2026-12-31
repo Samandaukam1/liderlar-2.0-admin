@@ -54,7 +54,7 @@ export function OnboardingForm({ token, draft, files: initialFiles, types, modul
 
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <Section title="Tashkilot" text="Bu ma’lumotlar saytingizda ko‘rinadi."><OrganizationFields value={organization} onChange={setOrganization} types={types} /></Section>
+      <Section title="Tashkilot" text="Bu ma’lumotlar saytingizda ko‘rinadi."><OrganizationFields value={organization} onChange={setOrganization} types={types} minAbout={40} /></Section>
       <Section title="Mas’ul shaxs" text="Faqat Liderlar.uz jamoasi ko‘radi. Ism va telefon majburiy."><ContactFields value={contact} onChange={setContact} /></Section>
       <Section title="Brend" text="Logotip va ranglar bo‘lsa yuklang. Batafsil dizaynni keyin panelda o‘zingiz sozlaysiz.">
         <div className="grid gap-4 md:grid-cols-2">
@@ -74,8 +74,8 @@ export function OnboardingForm({ token, draft, files: initialFiles, types, modul
         <Upload token={token} kind="document" label="Hujjat" files={files} onUploaded={(f) => setFiles((list) => [f, ...list])} accept="application/pdf,image/png,image/jpeg,image/webp" />
         <FormField label="Qo‘shimcha izoh" htmlFor="o-note" className="mt-5"><Textarea id="o-note" rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
       </Section>
-      {error ? <p role="alert" className="rounded-[16px] border border-coral/40 bg-coral/10 px-4 py-3 text-sm font-semibold text-[#a33232]">{error}</p> : null}
       <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-[#f2f6fa]/95 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur md:mx-0 md:px-0">
+        {error ? <p role="alert" className="w-full rounded-[14px] border border-coral/40 bg-[#fdeeee] px-4 py-2.5 text-sm font-semibold text-[#a33232]">{error}</p> : null}
         <p role="status" className={cn("mr-auto text-sm", state.kind === "error" ? "font-semibold text-[#a33232]" : "text-ink-soft")}>{{ idle: "O‘zgarishlar o‘zi saqlanadi", saving: "Saqlanmoqda…", saved: "Saqlandi", error: state.text }[state.kind]}</p>
         <Button type="submit" size="lg" disabled={pending}>{pending ? "Yuborilmoqda…" : "Anketani yuborish"}</Button>
       </div>

@@ -96,7 +96,7 @@ export function BrandingEditor({ slug, draft, published, versions, modules, canE
           </fieldset>
         </Card>
 
-        <div className="min-w-0 xl:sticky xl:top-20">
+        <div className="order-first min-w-0 xl:sticky xl:top-20 xl:order-none">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <div role="radiogroup" aria-label="Qurilma" className="flex rounded-[14px] border border-line bg-card p-1">
               {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((key) => { const D = DEVICES[key]; return <button key={key} type="button" role="radio" aria-checked={device === key} aria-label={D.label} title={D.label} onClick={() => setDevice(key)} className={cn("rounded-[10px] px-3 py-1.5", device === key ? "bg-brand text-white" : "text-ink-soft")}><D.icon className="h-4 w-4" /></button>; })}

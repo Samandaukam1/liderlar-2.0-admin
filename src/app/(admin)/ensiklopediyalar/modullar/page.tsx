@@ -29,7 +29,7 @@ export default async function ModulesPage({ searchParams }: { searchParams: Sear
 
   return (
     <>
-      <PageHeader title="Modullar" description="Bu yerda modul tashkilotga ochiladi yoki yopiladi. Ochilgan modulni yoqish-o‘chirishni tashkilot o‘zi hal qiladi." breadcrumbs={[{ label: "Ensiklopediyalar", href: "/ensiklopediyalar" }, { label: "Modullar" }]} />
+      <PageHeader title="Modullar" description="Kalit modulni tashkilotga ochadi yoki yopadi. Ostidagi yozuv tashkilotning o‘z tanlovi: ochiq modulni u o‘zi yoqadi yoki o‘chiradi." breadcrumbs={[{ label: "Ensiklopediyalar", href: "/ensiklopediyalar" }, { label: "Modullar" }]} />
       <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {modules.map((m) => (
           <div key={m.key} className="rounded-[18px] border border-line bg-card p-4"><div className="flex items-start justify-between gap-2"><h2 className="text-sm font-bold text-ink">{m.name}</h2><Badge accent={AVAILABILITY[m.availability].accent}>{AVAILABILITY[m.availability].label}</Badge></div><p className="mt-1 text-xs leading-relaxed text-ink-soft">{m.description}</p></div>
@@ -46,10 +46,10 @@ export default async function ModulesPage({ searchParams }: { searchParams: Sear
                 const states = new Map(r.encyclopedia_modules.map((m) => [m.module_key, m]));
                 return (
                   <tr key={r.id} className="border-b border-line/60 last:border-0">
-                    <td className="sticky left-0 z-10 max-w-[260px] bg-card px-4 py-3 font-bold text-ink">{editable ? <Link href={`/tashkilot/${r.slug}/modullar`} className="hover:text-brand">{r.name}</Link> : r.name}</td>
+                    <td className="sticky left-0 z-10 max-w-[260px] bg-card px-4 py-3 font-bold text-ink">{editable ? <Link href={`/tashkilot/${r.slug}/modullar`} prefetch={false} className="hover:text-brand">{r.name}</Link> : r.name}</td>
                     {modules.map((m) => {
                       const s = states.get(m.key);
-                      return <td key={m.key} className="px-2 py-3 text-center"><span className="flex flex-col items-center gap-1"><ModuleGrant id={r.id} moduleKey={m.key} granted={Boolean(s?.is_granted)} locked={m.availability === "locked" || !s} editable={editable} label={`${r.name}: ${m.name}`} />{s && m.availability !== "locked" ? <span className="text-[10px] text-ink-soft">{MODULE_STATE[s.state].label}</span> : null}</span></td>;
+                      return <td key={m.key} className="px-2 py-3 text-center"><span className="flex flex-col items-center gap-1"><ModuleGrant id={r.id} moduleKey={m.key} granted={Boolean(s?.is_granted)} locked={m.availability === "locked" || !s} editable={editable} label={`${r.name}: ${m.name}`} />{s && m.availability !== "locked" ? <span className="text-[10px] text-ink-soft">{s.is_granted ? `Tashkilotda ${MODULE_STATE[s.state].label.toLowerCase()}` : "Yopiq"}</span> : null}</span></td>;
                     })}
                   </tr>
                 );

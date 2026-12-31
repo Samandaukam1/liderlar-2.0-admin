@@ -13,7 +13,7 @@ export const emptyOrganization = (): OrganizationValue => ({ name: "", short_nam
 export const emptyContact = (): ContactValue => ({ name: "", position: "", email: "", phone: "", telegram: "" });
 
 /** Tashkilot maydonlari: qo'lda qo'shish, tahrirlash, vakil anketasi va uni tekshirish — hammasi bitta forma. */
-export function OrganizationFields({ value, onChange, types, locked = false }: { value: OrganizationValue; onChange: (value: OrganizationValue) => void; types: { slug: string; name: string }[]; locked?: boolean }) {
+export function OrganizationFields({ value, onChange, types, locked = false, minAbout = 0 }: { value: OrganizationValue; onChange: (value: OrganizationValue) => void; types: { slug: string; name: string }[]; locked?: boolean; minAbout?: number }) {
   const set = <K extends keyof OrganizationValue>(key: K, v: OrganizationValue[K]) => onChange({ ...value, [key]: v });
   const id = (key: string) => `org-${key}`;
   return (
@@ -45,7 +45,7 @@ export function OrganizationFields({ value, onChange, types, locked = false }: {
         <Input id={id("region")} list="uz-regions" maxLength={120} value={value.region} onChange={(e) => set("region", e.target.value)} />
         <datalist id="uz-regions">{UZ_REGIONS.map((r) => <option key={r} value={r} />)}</datalist>
       </FormField>
-      <FormField label="Tashkilot haqida" htmlFor={id("about")} className="md:col-span-2" hint={`${value.description.length} / 5000`}>
+      <FormField label="Tashkilot haqida" htmlFor={id("about")} className="md:col-span-2" hint={value.description.trim().length < minAbout ? `Kamida ${minAbout} belgi, hozir ${value.description.trim().length}` : `${value.description.length} / 5000`}>
         <Textarea id={id("about")} rows={6} maxLength={5000} value={value.description} onChange={(e) => set("description", e.target.value)} />
       </FormField>
       <FormField label="Rasmiy sayt" htmlFor={id("site")}><Input id={id("site")} inputMode="url" value={value.website_url} onChange={(e) => set("website_url", e.target.value)} placeholder="https://" /></FormField>
