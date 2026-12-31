@@ -19,11 +19,14 @@ export function DataTableToolbar({
   searchPlaceholder = "Qidirish…",
   searchMaxLength,
   allowClipboardPaste = false,
+  searchable = true,
   filters = [],
 }: {
   searchPlaceholder?: string;
   searchMaxLength?: number;
   allowClipboardPaste?: boolean;
+  /** `false` — faqat filtrlar (qidiruv ma'nosiz bo'lgan ro'yxatlar). */
+  searchable?: boolean;
   filters?: Array<{ key: string; label: string; options: FilterOption[] }>;
 }) {
   const router = useRouter();
@@ -96,7 +99,7 @@ export function DataTableToolbar({
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2.5">
-      <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+      {searchable && <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft/60" />
         <input
           ref={input}
@@ -121,7 +124,7 @@ export function DataTableToolbar({
             <button type="button" onClick={clearSearch} disabled={!q} tabIndex={q ? 0 : -1} aria-label="Qidiruvni tozalash" title="Qidiruvni tozalash" className="flex h-8 w-9 items-center justify-center rounded-[10px] text-ink-soft transition hover:bg-brand/10 hover:text-brand focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"><X className="h-4 w-4" aria-hidden="true" /></button>
           </div>
         </div>}
-      </div>
+      </div>}
       {filters.map((f) => (
         <select
           key={f.key}

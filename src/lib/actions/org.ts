@@ -86,6 +86,15 @@ async function ownRow(ctx: OrgContext, table: string, id: string): Promise<void>
   if (!row) throw new OrgError("Yozuv topilmadi");
 }
 
+/** Sertifikat va ball formalari uchun a'zo qidirish. */
+export async function searchMembersAction(slug: string, query: string): Promise<ActionResult<{ items?: { id: string; name: string; meta: string }[] }>> {
+  return run(async () => {
+    const ctx = await assertOrg(slug, "members.view");
+    const rows = must(await ctx.db.rpc("encyclopedia_members_page", { p_encyclopedia: ctx.org.id, p_query: z.string().max(80).parse(query), p_status: "approved", p_sort: "name", p_limit: 12, p_offset: 0 })) as { id: string; full_name: string | null; faculty: string | null; position_title: string | null }[];
+    return { items: rows.map((r) => ({ id: r.id, name: r.full_name ?? "Ism yo‘q", meta: [r.position_title, r.faculty].filter(Boolean).join(", ") })) };
+  });
+}
+
 /* --------------------------------- Arizalar --------------------------------- */
 
 export async function createApplicationLinkAction(slug: string, input: unknown): Promise<ActionResult<{ link?: string; expiresAt?: string }>> {

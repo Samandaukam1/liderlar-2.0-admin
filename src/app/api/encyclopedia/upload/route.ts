@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   // Sessiya cookie bilan ishlaydi: boshqa saytdan kelgan so'rov rad etiladi.
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || new URL(origin).host !== host) return jsonError(403, "Ruxsat etilmagan manba");
+  if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) return jsonError(403, "Ruxsat etilmagan manba");
   try {
     const form = await request.formData();
     const kind = form.get("kind");
