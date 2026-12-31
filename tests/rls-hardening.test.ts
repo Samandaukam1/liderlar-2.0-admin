@@ -26,6 +26,28 @@ function migrationFiles(): string[] {
     .sort();
 }
 
+/**
+ * TENANT PANELI ISTISNOSI.
+ *
+ * Tashkilot admini ruxsati BAZADA, uning o'z sessiyasi (JWT) bilan
+ * tekshiriladi — service_role bilan chaqirilsa `auth.uid()` yo'qoladi va
+ * himoya faqat ilova kodida qolardi. Shu sababli AYNAN shu funksiyalar
+ * `authenticated` ga ochiq va har biri tenant ruxsatini o'zi tekshiradi
+ * (jonli dalil: supabase/tests/encyclopedia_isolation.sql).
+ * Yangi funksiya qo'shilsa bu ro'yxatga ham ongli ravishda yoziladi.
+ */
+const SESSION_RPC = new Set([
+  "encyclopedia_accept_invite", "encyclopedia_admins_list", "encyclopedia_application_matches", "encyclopedia_apply", "encyclopedia_can", "encyclopedia_ids_with",
+  "encyclopedia_invite_admin", "encyclopedia_members_page", "encyclopedia_module_on", "encyclopedia_my_access", "encyclopedia_my_overview", "encyclopedia_platform_stats",
+  "encyclopedia_publish_branding", "encyclopedia_restore_branding", "encyclopedia_review_application", "encyclopedia_revoke_invite", "encyclopedia_set_membership",
+  "encyclopedia_set_module", "encyclopedia_stats", "encyclopedia_update_admin", "encyclopedia_withdraw_application", "primary_encyclopedia_id",
+]);
+/** Ommaviy tashkilot saytlari: faqat faol tenantning nashr qilingan ma'lumoti. */
+const PUBLIC_RPC = new Set([
+  "encyclopedia_directory", "encyclopedia_public_article", "encyclopedia_public_articles", "encyclopedia_public_certificate", "encyclopedia_public_config",
+  "encyclopedia_public_events", "encyclopedia_public_member", "encyclopedia_public_members", "encyclopedia_public_sitemap", "encyclopedia_public_stats",
+]);
+
 /** SQL izohlarini olib tashlaydi (satr ichidagi `--` ga tegmaydi — migratsiyalarda yo'q). */
 function stripSqlComments(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
@@ -87,6 +109,19 @@ test("har bir SECURITY DEFINER funksiya anon/authenticated dan yopilgan yoki ata
     if (!revoked && !inLockdown) open.push(`${fn.name} (${fn.file})`);
   }
   assert.deepEqual(open, [], `yopilmagan SECURITY DEFINER funksiyalar:\n${open.join("\n")}`);
+});
+
+test("anon va authenticated ga ochilgan tenant funksiyalari aynan ro'yxatdagidek", () => {
+  const opened = { anon: new Set<string>(), authenticated: new Set<string>() };
+  for (const file of migrationFiles().filter((name) => name >= "20261231120000")) {
+    const sql = stripSqlComments(readFileSync(join(MIGRATIONS, file), "utf8"));
+    for (const [, name, roles] of sql.matchAll(/grant\s+execute\s+on\s+function\s+public\.([a-z_0-9]+)\s*\([^)]*\)\s*to\s+([^;]+);/gi)) {
+      if (/\banon\b/.test(roles)) opened.anon.add(name);
+      else if (/\bauthenticated\b/.test(roles)) opened.authenticated.add(name);
+    }
+  }
+  assert.deepEqual([...opened.anon].sort(), [...PUBLIC_RPC].sort());
+  assert.deepEqual([...opened.authenticated].sort(), [...SESSION_RPC].sort());
 });
 
 test("eng xavfli funksiyalar yopish ro'yxatida", () => {
@@ -215,7 +250,8 @@ test("ikkala repoda ham RPC faqat service_role mijozi bilan chaqiriladi", () => 
         ) {
           calls += 1;
           const root = receiverRoot(node.expression.expression);
-          const ok = isAdminFactoryCall(root) || (ts.isIdentifier(root) && adminVariables.has(root.text));
+          const name = node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : "";
+          const ok = isAdminFactoryCall(root) || (ts.isIdentifier(root) && adminVariables.has(root.text)) || SESSION_RPC.has(name) || PUBLIC_RPC.has(name);
           if (!ok) {
             const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
             bad.push(`${file}:${line + 1}`);

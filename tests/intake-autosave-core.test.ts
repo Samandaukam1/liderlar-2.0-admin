@@ -240,6 +240,6 @@ test("the autosave route hands the resolved intake to the save", () => {
   assert.match(readFileSync("src/app/api/intake/autosave/route.ts", "utf8"), /intake: resolved\.intake,/);
   assert.match(
     readFileSync("src/lib/intake/data.ts", "utf8"),
-    /\.select\("id, status, deleted_at, template_id, current_question_no, last_completed_question_no"\)/,
+    /\.select\("id, status, deleted_at, template_id, current_question_no, last_completed_question_no, encyclopedia_id"\)/,
   );
 });

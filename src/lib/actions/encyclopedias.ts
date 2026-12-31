@@ -40,7 +40,7 @@ export async function createEncyclopediaAction(input: unknown): Promise<ActionRe
   return run(async () => {
     const { ctx, db } = await platform();
     const value = createEncyclopediaSchema.parse(input);
-    const id = must(await db.rpc("encyclopedia_create", { p_payload: { ...value, branding: themeForStyle(DEFAULT_STYLE) }, p_actor: ctx.userId })) as string;
+    const id = must(await createSupabaseAdminClient().rpc("encyclopedia_create", { p_payload: { ...value, branding: themeForStyle(DEFAULT_STYLE) }, p_actor: ctx.userId })) as string;
     refresh();
     return { id, slug: value.slug, message: "Ensiklopediya qoralama holatida yaratildi" };
   });
@@ -74,7 +74,7 @@ export async function setEncyclopediaStatusAction(id: string, status: string, re
     if (!STATUS_TRANSITIONS[row.status].includes(next)) throw new OrgError("Bu holatga o‘tkazib bo‘lmaydi");
     const text = z.string().trim().max(1000).parse(reason);
     if (["suspended", "archived"].includes(next) && !text) throw new OrgError("Sababini yozing");
-    must(await db.rpc("encyclopedia_set_status", { p_encyclopedia: row.id, p_status: next, p_reason: text, p_actor: ctx.userId }));
+    must(await createSupabaseAdminClient().rpc("encyclopedia_set_status", { p_encyclopedia: row.id, p_status: next, p_reason: text, p_actor: ctx.userId }));
     const { data: domains } = await db.from("encyclopedia_domains").select("hostname").eq("encyclopedia_id", row.id).eq("status", "active");
     refresh();
     refreshEncyclopediaSite(row, (domains ?? []).map((d) => d.hostname as string));
@@ -158,7 +158,7 @@ export async function approveOnboardingAction(id: string, input: unknown): Promi
     const theme = primary ? { ...base, palette: CUSTOM_PALETTE, custom: { ...base.custom, primary, secondary: normalizeHex(brand.secondary) ?? base.custom.secondary, accent: normalizeHex(brand.accent) ?? base.custom.accent } } : base;
     let created: string;
     try {
-      created = must(await db.rpc("encyclopedia_create", { p_payload: { ...value, status: "pending_review", branding: theme }, p_actor: ctx.userId })) as string;
+      created = must(await createSupabaseAdminClient().rpc("encyclopedia_create", { p_payload: { ...value, status: "pending_review", branding: theme }, p_actor: ctx.userId })) as string;
     } catch (error) {
       await db.from("encyclopedia_onboarding_links").update({ status: "submitted" }).eq("id", id);
       throw error;

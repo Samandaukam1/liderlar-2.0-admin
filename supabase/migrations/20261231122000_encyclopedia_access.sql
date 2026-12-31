@@ -903,28 +903,156 @@ language sql stable security definer set search_path = 'public' as $$
 $$;
 
 -- ---------- Funksiya huquqlari ----------
--- Supabase yangi funksiyaga hammaga EXECUTE beradi: avval hammasi yopiladi.
+-- Supabase yangi funksiyaga hammaga EXECUTE beradi: avval hammasi nomma-nom yopiladi,
+-- keyin faqat keraklilari ochiladi (tests/rls-hardening.test.ts shu ro'yxatni o'qiydi).
 
-do $$
-declare f record;
-begin
-  for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and (p.proname like 'encyclopedia%' or p.proname in ('primary_encyclopedia_id', 'candidates_set_origin_encyclopedia', 'candidates_block_foreign_publish',
-      'candidates_sync_memberships', 'candidate_intakes_tenant_is_fixed', 'candidate_intakes_sync_application'))
-  loop
-    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    execute format('grant execute on function %s to service_role', f.sig);
-    if f.proname in ('encyclopedia_public_config', 'encyclopedia_public_members', 'encyclopedia_public_member', 'encyclopedia_public_articles', 'encyclopedia_public_article',
-      'encyclopedia_public_events', 'encyclopedia_public_certificate', 'encyclopedia_public_stats', 'encyclopedia_public_sitemap', 'encyclopedia_directory') then
-      execute format('grant execute on function %s to anon, authenticated', f.sig);
-    elsif f.proname in ('encyclopedia_ids_with', 'encyclopedia_can', 'encyclopedia_module_on', 'encyclopedia_publish_branding', 'encyclopedia_restore_branding', 'encyclopedia_set_module',
-      'encyclopedia_invite_admin', 'encyclopedia_revoke_invite', 'encyclopedia_accept_invite', 'encyclopedia_update_admin', 'encyclopedia_apply', 'encyclopedia_withdraw_application',
-      'encyclopedia_review_application', 'encyclopedia_set_membership', 'encyclopedia_application_matches', 'encyclopedia_members_page', 'encyclopedia_admins_list',
-      'encyclopedia_stats', 'encyclopedia_platform_stats', 'encyclopedia_my_overview', 'encyclopedia_my_access', 'primary_encyclopedia_id') then
-      execute format('grant execute on function %s to authenticated', f.sig);
-    end if;
-  end loop;
-end $$;
+revoke all on function public.candidate_intakes_sync_application() from public, anon, authenticated;
+revoke all on function public.candidate_intakes_tenant_is_fixed() from public, anon, authenticated;
+revoke all on function public.candidates_block_foreign_publish() from public, anon, authenticated;
+revoke all on function public.candidates_set_origin_encyclopedia() from public, anon, authenticated;
+revoke all on function public.candidates_sync_memberships() from public, anon, authenticated;
+revoke all on function public.encyclopedia_accept_invite(text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_actor(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_actor_rank(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_admins_list(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_append_only() from public, anon, authenticated;
+revoke all on function public.encyclopedia_application_matches(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_apply(uuid,jsonb) from public, anon, authenticated;
+revoke all on function public.encyclopedia_backfill_primary(boolean) from public, anon, authenticated;
+revoke all on function public.encyclopedia_can(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_content_stamp() from public, anon, authenticated;
+revoke all on function public.encyclopedia_create(jsonb,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_directory(text,integer,integer) from public, anon, authenticated;
+revoke all on function public.encyclopedia_domains_guard() from public, anon, authenticated;
+revoke all on function public.encyclopedia_ids_with(text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_invite_admin(uuid,text,text,text,timestamp with time zone,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_link_telegram(text,bigint,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_log(uuid,uuid,text,text,text,jsonb) from public, anon, authenticated;
+revoke all on function public.encyclopedia_members_page(uuid,text,text,text,integer,integer) from public, anon, authenticated;
+revoke all on function public.encyclopedia_module_on(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_modules_guard() from public, anon, authenticated;
+revoke all on function public.encyclopedia_my_access(text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_my_overview() from public, anon, authenticated;
+revoke all on function public.encyclopedia_open(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_platform_stats() from public, anon, authenticated;
+revoke all on function public.encyclopedia_points_apply() from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_article(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_articles(uuid,integer,integer) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_certificate(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_config(text,text,boolean) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_events(uuid,boolean,integer,integer) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_member(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_members(uuid,text,text,integer,integer) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_sitemap(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_public_stats(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_publish_branding(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_require(uuid,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_restore_branding(uuid,integer,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_review_application(uuid,text,text,boolean,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_revoke_invite(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_same_tenant() from public, anon, authenticated;
+revoke all on function public.encyclopedia_set_membership(uuid,text,boolean,text,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_set_module(uuid,text,text,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_set_status(uuid,text,text,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_stats(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_submit_site_form(uuid,jsonb) from public, anon, authenticated;
+revoke all on function public.encyclopedia_telegram_scopes(bigint,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_update_admin(uuid,text,text,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_withdraw_application(uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedias_guard() from public, anon, authenticated;
+revoke all on function public.primary_encyclopedia_id() from public, anon, authenticated;
+
+grant execute on function public.candidate_intakes_sync_application() to service_role;
+grant execute on function public.candidate_intakes_tenant_is_fixed() to service_role;
+grant execute on function public.candidates_block_foreign_publish() to service_role;
+grant execute on function public.candidates_set_origin_encyclopedia() to service_role;
+grant execute on function public.candidates_sync_memberships() to service_role;
+grant execute on function public.encyclopedia_accept_invite(text) to service_role;
+grant execute on function public.encyclopedia_actor(uuid) to service_role;
+grant execute on function public.encyclopedia_actor_rank(uuid) to service_role;
+grant execute on function public.encyclopedia_admins_list(uuid) to service_role;
+grant execute on function public.encyclopedia_append_only() to service_role;
+grant execute on function public.encyclopedia_application_matches(uuid) to service_role;
+grant execute on function public.encyclopedia_apply(uuid,jsonb) to service_role;
+grant execute on function public.encyclopedia_backfill_primary(boolean) to service_role;
+grant execute on function public.encyclopedia_can(uuid,text) to service_role;
+grant execute on function public.encyclopedia_content_stamp() to service_role;
+grant execute on function public.encyclopedia_create(jsonb,uuid) to service_role;
+grant execute on function public.encyclopedia_directory(text,integer,integer) to service_role;
+grant execute on function public.encyclopedia_domains_guard() to service_role;
+grant execute on function public.encyclopedia_ids_with(text) to service_role;
+grant execute on function public.encyclopedia_invite_admin(uuid,text,text,text,timestamp with time zone,uuid) to service_role;
+grant execute on function public.encyclopedia_link_telegram(text,bigint,text) to service_role;
+grant execute on function public.encyclopedia_log(uuid,uuid,text,text,text,jsonb) to service_role;
+grant execute on function public.encyclopedia_members_page(uuid,text,text,text,integer,integer) to service_role;
+grant execute on function public.encyclopedia_module_on(uuid,text) to service_role;
+grant execute on function public.encyclopedia_modules_guard() to service_role;
+grant execute on function public.encyclopedia_my_access(text) to service_role;
+grant execute on function public.encyclopedia_my_overview() to service_role;
+grant execute on function public.encyclopedia_open(uuid,text) to service_role;
+grant execute on function public.encyclopedia_platform_stats() to service_role;
+grant execute on function public.encyclopedia_points_apply() to service_role;
+grant execute on function public.encyclopedia_public_article(uuid,text) to service_role;
+grant execute on function public.encyclopedia_public_articles(uuid,integer,integer) to service_role;
+grant execute on function public.encyclopedia_public_certificate(uuid,text) to service_role;
+grant execute on function public.encyclopedia_public_config(text,text,boolean) to service_role;
+grant execute on function public.encyclopedia_public_events(uuid,boolean,integer,integer) to service_role;
+grant execute on function public.encyclopedia_public_member(uuid,text) to service_role;
+grant execute on function public.encyclopedia_public_members(uuid,text,text,integer,integer) to service_role;
+grant execute on function public.encyclopedia_public_sitemap(uuid) to service_role;
+grant execute on function public.encyclopedia_public_stats(uuid) to service_role;
+grant execute on function public.encyclopedia_publish_branding(uuid,uuid) to service_role;
+grant execute on function public.encyclopedia_require(uuid,text) to service_role;
+grant execute on function public.encyclopedia_restore_branding(uuid,integer,uuid) to service_role;
+grant execute on function public.encyclopedia_review_application(uuid,text,text,boolean,uuid) to service_role;
+grant execute on function public.encyclopedia_revoke_invite(uuid,uuid) to service_role;
+grant execute on function public.encyclopedia_same_tenant() to service_role;
+grant execute on function public.encyclopedia_set_membership(uuid,text,boolean,text,uuid) to service_role;
+grant execute on function public.encyclopedia_set_module(uuid,text,text,uuid) to service_role;
+grant execute on function public.encyclopedia_set_status(uuid,text,text,uuid) to service_role;
+grant execute on function public.encyclopedia_stats(uuid) to service_role;
+grant execute on function public.encyclopedia_submit_site_form(uuid,jsonb) to service_role;
+grant execute on function public.encyclopedia_telegram_scopes(bigint,text) to service_role;
+grant execute on function public.encyclopedia_update_admin(uuid,text,text,uuid) to service_role;
+grant execute on function public.encyclopedia_withdraw_application(uuid) to service_role;
+grant execute on function public.encyclopedias_guard() to service_role;
+grant execute on function public.primary_encyclopedia_id() to service_role;
+
+-- Ommaviy sayt: faqat faol tenantning nashr qilingan ma'lumoti.
+grant execute on function public.encyclopedia_directory(text,integer,integer) to anon, authenticated;
+grant execute on function public.encyclopedia_public_article(uuid,text) to anon, authenticated;
+grant execute on function public.encyclopedia_public_articles(uuid,integer,integer) to anon, authenticated;
+grant execute on function public.encyclopedia_public_certificate(uuid,text) to anon, authenticated;
+grant execute on function public.encyclopedia_public_config(text,text,boolean) to anon, authenticated;
+grant execute on function public.encyclopedia_public_events(uuid,boolean,integer,integer) to anon, authenticated;
+grant execute on function public.encyclopedia_public_member(uuid,text) to anon, authenticated;
+grant execute on function public.encyclopedia_public_members(uuid,text,text,integer,integer) to anon, authenticated;
+grant execute on function public.encyclopedia_public_sitemap(uuid) to anon, authenticated;
+grant execute on function public.encyclopedia_public_stats(uuid) to anon, authenticated;
+
+-- Kirgan foydalanuvchi: har biri ichida auth.uid() va tenant ruxsatini o'zi tekshiradi.
+grant execute on function public.encyclopedia_accept_invite(text) to authenticated;
+grant execute on function public.encyclopedia_admins_list(uuid) to authenticated;
+grant execute on function public.encyclopedia_application_matches(uuid) to authenticated;
+grant execute on function public.encyclopedia_apply(uuid,jsonb) to authenticated;
+grant execute on function public.encyclopedia_can(uuid,text) to authenticated;
+grant execute on function public.encyclopedia_ids_with(text) to authenticated;
+grant execute on function public.encyclopedia_invite_admin(uuid,text,text,text,timestamp with time zone,uuid) to authenticated;
+grant execute on function public.encyclopedia_members_page(uuid,text,text,text,integer,integer) to authenticated;
+grant execute on function public.encyclopedia_module_on(uuid,text) to authenticated;
+grant execute on function public.encyclopedia_my_access(text) to authenticated;
+grant execute on function public.encyclopedia_my_overview() to authenticated;
+grant execute on function public.encyclopedia_platform_stats() to authenticated;
+grant execute on function public.encyclopedia_publish_branding(uuid,uuid) to authenticated;
+grant execute on function public.encyclopedia_restore_branding(uuid,integer,uuid) to authenticated;
+grant execute on function public.encyclopedia_review_application(uuid,text,text,boolean,uuid) to authenticated;
+grant execute on function public.encyclopedia_revoke_invite(uuid,uuid) to authenticated;
+grant execute on function public.encyclopedia_set_membership(uuid,text,boolean,text,uuid) to authenticated;
+grant execute on function public.encyclopedia_set_module(uuid,text,text,uuid) to authenticated;
+grant execute on function public.encyclopedia_stats(uuid) to authenticated;
+grant execute on function public.encyclopedia_update_admin(uuid,text,text,uuid) to authenticated;
+grant execute on function public.encyclopedia_withdraw_application(uuid) to authenticated;
+grant execute on function public.primary_encyclopedia_id() to authenticated;
 
 -- ---------- Storage ----------
 -- Yozish siyosati YO'Q: fayl faqat server tekshiruvidan (ruxsat, tur, qayta kodlash) keyin yoziladi.
