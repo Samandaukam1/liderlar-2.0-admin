@@ -826,7 +826,7 @@ begin
   if v_m.id is null then return null; end if;
   v_minor := exists (select 1 from encyclopedia_applications a where a.membership_id = v_m.id and a.is_minor);
   return jsonb_build_object('slug', v_c.slug, 'fullName', v_c.full_name, 'avatarUrl', v_c.avatar_url, 'shortBio', v_c.short_bio, 'highlights', v_c.description_items,
-    'birthYear', case when not v_minor then v_c.birth_year end, 'birthPlace', case when not v_minor then v_c.birth_place end,
+    'birthYear', case when not v_minor then substring(v_c.birth_year from '\d{4}') end, 'birthPlace', case when not v_minor then v_c.birth_place end,
     'currentLocation', case when not v_minor then v_c.current_location end, 'education', v_c.education_summary, 'field', v_c.activity_field, 'languages', v_c.languages,
     'onLiderlar', v_c.status = 'published', 'updatedAt', v_c.updated_at,
     'membership', jsonb_build_object('position', v_m.position_title, 'faculty', v_m.faculty, 'course', v_m.course, 'group', v_m.study_group, 'bio', v_m.org_bio,
@@ -893,10 +893,11 @@ $$;
 
 /* Ariza sahifasi uchun faol ensiklopediyalar katalogi. */
 create or replace function public.encyclopedia_directory(p_query text default null, p_limit integer default 24, p_offset integer default 0)
-returns table (slug text, name text, short_name text, type_name text, region text, logo_url text, accepts_applications boolean, total bigint)
+returns table (slug text, name text, short_name text, type_name text, region text, logo_url text, host text, accepts_applications boolean, total bigint)
 language sql stable security definer set search_path = 'public' as $$
-  select e.slug, e.name, e.short_name, t.name, e.region, b.published #>> '{identity,logoUrl}', encyclopedia_module_on(e.id, 'applications'), count(*) over ()
+  select e.slug, e.name, e.short_name, t.name, e.region, b.published #>> '{identity,logoUrl}', d.hostname, encyclopedia_module_on(e.id, 'applications'), count(*) over ()
   from encyclopedias e join encyclopedia_types t on t.slug = e.type_slug left join encyclopedia_branding b on b.encyclopedia_id = e.id
+  left join encyclopedia_domains d on d.encyclopedia_id = e.id and d.is_primary
   where e.status = 'active' and not e.is_primary
     and (nullif(btrim(coalesce(p_query, '')), '') is null
       or e.name ilike '%' || replace(replace(replace(left(btrim(p_query), 80), '\', '\\'), '%', '\%'), '_', '\_') || '%')

@@ -821,6 +821,12 @@ export function themeStyleSheet(config: ThemeConfig, scope = ".enc"): string {
   return sheets.join("\n");
 }
 
+/** Sahifa chetidagi (overscroll) fon: `.enc` dan tashqarida o'zgaruvchilar yo'q. */
+export function pageBackgroundCss(config: ThemeConfig): string {
+  const rule = (mode: "light" | "dark") => `html,body{background:${themeColors(config, mode).background}}`;
+  return config.mode === "auto" ? `${rule("light")}\n@media (prefers-color-scheme:dark){${rule("dark")}}` : rule(config.mode);
+}
+
 export function themeAttributes(config: ThemeConfig): Record<string, string> {
   const { motion } = config;
   return {
