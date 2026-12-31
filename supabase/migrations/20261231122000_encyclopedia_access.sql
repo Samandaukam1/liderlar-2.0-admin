@@ -418,6 +418,7 @@ language sql stable security definer set search_path = 'public' as $$
   join profiles p on p.id = a.user_id and p.is_active
   join encyclopedia_role_permissions rp on rp.role_slug = a.role_slug and rp.permission_key = p_permission
   where auth.role() = 'service_role' and a.telegram_id = p_telegram_id and a.status = 'active'
+    and (p_permission not like 'applications.%' or encyclopedia_module_on(e.id, 'applications'))
   order by e.name
 $$;
 

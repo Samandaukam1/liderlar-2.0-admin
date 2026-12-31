@@ -40,6 +40,8 @@ import {
   type TelegramFrom,
 } from "./telegram.ts";
 import { parseTelegramCommand } from "./telegram-command.ts";
+import { parseOrgCallback } from "@/lib/encyclopedia/bot-messages";
+import { handleOrgCallback, handleOrgMessage } from "@/lib/encyclopedia/bot-flow";
 import {
   BATCH_BUTTON_LABEL,
   buildBotStatusReport,
@@ -276,6 +278,11 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
 
   const command = parseTelegramCommand(message?.text);
   const text = (message?.text ?? "").trim();
+  /*
+   * TASHKILOT ADMINI — obuna va tahririyat ruxsatidan OLDIN: u post
+   * botining a'zosi emas, huquqi `encyclopedia_admins` dan olinadi.
+   */
+  if (await handleOrgMessage({ chatId, from: { id: from.id, username: from.username }, text, command, replyText: message?.reply_to_message?.text })) return;
   const { permissions: access, ownOnly } = await getChatAccess(chatId);
   // "Faqat o'z nomzodlari" rejimida ro'yxatlar shu chat yaratgan anketalar bilan cheklanadi.
   const owner = ownOnly ? chatId : null;
@@ -619,6 +626,11 @@ async function handleCallbackQuery(
   query: NonNullable<TelegramUpdate["callback_query"]>,
 ): Promise<void> {
   const chatId = query.message?.chat?.id ?? null;
+  const orgAction = parseOrgCallback(query.data);
+  if (orgAction) {
+    await handleOrgCallback(query, orgAction);
+    return;
+  }
   if (!query.from?.id || !await isSubscriberApproved(query.from.id)) {
     await safeAnswerCallback(query.id, "Admin ruxsati kerak");
     return;

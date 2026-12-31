@@ -216,6 +216,27 @@ insert into public.encyclopedia_applications (encyclopedia_id, source, status, i
 update public.candidate_intakes set status = 'submitted', submitted_at = now(), consent_given = true, consent_at = now(), phone_e164 = '+998901110000' where id = 'd0000000-0000-4000-8000-000000000002';
 select pg_temp.ok('ariza avtomatik "yangi" bo‘ladi', (select status = 'submitted' and consent_at is not null and contact_phone = '+998901110000' from public.encyclopedia_applications where intake_id = 'd0000000-0000-4000-8000-000000000002'));
 
+-- ---------- Telegram: ulash kaliti va tashkilot doirasi ----------
+insert into public.encyclopedia_telegram_links (token_hash, admin_id, expires_at)
+  select repeat('a', 64), id, now() + interval '10 minutes' from public.encyclopedia_admins where user_id = 'a0000000-0000-4000-8000-00000000000a'
+  union all select repeat('b', 64), id, now() - interval '1 minute' from public.encyclopedia_admins where user_id = 'a0000000-0000-4000-8000-00000000000b';
+select pg_temp.ok('ulash kaliti ishlaydi', (public.encyclopedia_link_telegram(repeat('a', 64), 555000111, 'a_owner') ->> 'ok')::boolean);
+select pg_temp.ok('ulash kaliti bir martalik', not (public.encyclopedia_link_telegram(repeat('a', 64), 555000222, 'hujumchi') ->> 'ok')::boolean);
+select pg_temp.ok('muddati o‘tgan kalit ishlamaydi', not (public.encyclopedia_link_telegram(repeat('b', 64), 555000222, 'hujumchi') ->> 'ok')::boolean);
+select pg_temp.ok('noma’lum kalit ishlamaydi', not (public.encyclopedia_link_telegram(repeat('c', 64), 555000222, 'hujumchi') ->> 'ok')::boolean);
+select pg_temp.ok('bot faqat o‘z tashkilotini ko‘radi', (select array_agg(encyclopedia_id) = array[(select a from ids)] from public.encyclopedia_telegram_scopes(555000111, 'applications.link')));
+select pg_temp.ok('begona Telegram ID hech narsa ko‘rmaydi', not exists (select 1 from public.encyclopedia_telegram_scopes(555000222, 'applications.link')));
+select public.encyclopedia_set_module(a, 'applications', 'disabled', 'a0000000-0000-4000-8000-000000000001') from ids;
+select pg_temp.ok('arizalar moduli o‘chsa bot havola bermaydi', not exists (select 1 from public.encyclopedia_telegram_scopes(555000111, 'applications.link')));
+select public.encyclopedia_set_module(a, 'applications', 'enabled', 'a0000000-0000-4000-8000-000000000001') from ids;
+update public.profiles set is_active = false where id = 'a0000000-0000-4000-8000-00000000000a';
+select pg_temp.ok('bloklangan akkaunt botda ham bloklangan', not exists (select 1 from public.encyclopedia_telegram_scopes(555000111, 'applications.link')));
+update public.profiles set is_active = true where id = 'a0000000-0000-4000-8000-00000000000a';
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.denied('sessiya bilan Telegram doirasi so‘ralmaydi', 'select * from public.encyclopedia_telegram_scopes(555000111, ''applications.link'')');
+select pg_temp.denied('sessiya bilan Telegram ulab bo‘lmaydi', 'select public.encyclopedia_link_telegram(repeat(''a'', 64), 1, null)');
+select pg_temp.as_service();
+
 -- ---------- To'xtatish va arxiv ma'lumotni o'chirmaydi ----------
 select public.encyclopedia_set_status(a, 'suspended', 'sinov', 'a0000000-0000-4000-8000-000000000001') from ids;
 select pg_temp.as_anon();
