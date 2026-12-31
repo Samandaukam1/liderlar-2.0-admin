@@ -38,7 +38,7 @@ async function tenant(db: ReturnType<typeof createSupabaseAdminClient>, id: stri
 
 export async function createEncyclopediaAction(input: unknown): Promise<ActionResult<{ id?: string; slug?: string }>> {
   return run(async () => {
-    const { ctx, db } = await platform();
+    const { ctx } = await platform();
     const value = createEncyclopediaSchema.parse(input);
     const id = must(await createSupabaseAdminClient().rpc("encyclopedia_create", { p_payload: { ...value, branding: themeForStyle(DEFAULT_STYLE) }, p_actor: ctx.userId })) as string;
     refresh();

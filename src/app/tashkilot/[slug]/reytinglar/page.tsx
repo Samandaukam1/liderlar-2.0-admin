@@ -34,7 +34,7 @@ export default async function RankingsPage({ params, searchParams }: SlugPage) {
   return (
     <>
       <PageHeader title="Reytinglar" description="Ichki reyting faqat shu tashkilot bergan ballardan yig‘iladi. Liderlar.uz umumiy reytingiga ta’sir qilmaydi." actions={ctx.can("rankings.manage") ? <PointsForm slug={ctx.org.slug} /> : null} />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           <DataTableToolbar searchPlaceholder="A’zo ismi…" />
           <DataTable rowPrefetch={false} columns={columns} rows={rows} rowHref={canOpen ? (r) => `${base}/nomzodlar/${r.id}` : undefined} empty={<EmptyState icon={<Trophy className="h-7 w-7" />} title={q ? "A’zo topilmadi" : "Reyting bo‘sh"} description="Reyting tasdiqlangan a’zolarga ball berilgach shakllanadi." />} />
