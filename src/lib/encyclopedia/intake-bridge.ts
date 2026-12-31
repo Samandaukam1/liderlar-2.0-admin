@@ -6,6 +6,7 @@ import { sendTelegramMessage } from "@/lib/post-studio/telegram-api";
 import { PRIMARY_ENCYCLOPEDIA_ID } from "./config";
 import { logOrg } from "./context";
 import type { GuardianDetails } from "./consent";
+import { safeAssetUrl } from "./theme";
 
 /**
  * TASHKILOT ANKETASI = mavjud anketa tizimi + tenant belgisi.
@@ -65,7 +66,7 @@ export async function getIntakeTenant(intakeId: string): Promise<IntakeTenant | 
   if (error) throw new Error(error.message);
   if (!data || data.encyclopedia_id === PRIMARY_ENCYCLOPEDIA_ID) return null;
   const enc = data.encyclopedias as unknown as { name: string; status: string; encyclopedia_branding: { published: { identity?: { logoUrl?: string } } | null } | null };
-  return { encyclopediaId: data.encyclopedia_id as string, name: enc.name, status: enc.status, logoUrl: enc.encyclopedia_branding?.published?.identity?.logoUrl ?? null };
+  return { encyclopediaId: data.encyclopedia_id as string, name: enc.name, status: enc.status, logoUrl: safeAssetUrl(enc.encyclopedia_branding?.published?.identity?.logoUrl) };
 }
 
 /** Yuborishdan OLDIN: vasiy ma'lumotlari. Ariza holatini anketa bilan birga baza triggeri o'zgartiradi. */
@@ -87,15 +88,18 @@ export async function onOrgIntakeSubmitted(tenant: IntakeTenant, intakeId: strin
 
 /**
  * Xabar FAQAT shu tashkilotning faol, Telegram'ini o'zi ulagan va ariza
- * ko'rish ruxsati bor adminlariga boradi. Xato arizani buzmaydi.
+ * ko'rish ruxsati bor adminlariga boradi; akkaunti bloklangan admin
+ * chiqarib tashlanadi. Xato arizani buzmaydi.
  */
 export async function notifyOrgReviewers(encyclopediaId: string, text: string): Promise<number> {
   try {
     const admin = createSupabaseAdminClient();
     const { data: roles } = await admin.from("encyclopedia_role_permissions").select("role_slug").eq("permission_key", "applications.review");
-    const { data } = await admin.from("encyclopedia_admins").select("telegram_id").eq("encyclopedia_id", encyclopediaId).eq("status", "active")
+    const { data } = await admin.from("encyclopedia_admins").select("telegram_id, user_id").eq("encyclopedia_id", encyclopediaId).eq("status", "active")
       .not("telegram_id", "is", null).in("role_slug", (roles ?? []).map((r) => r.role_slug as string)).limit(20);
-    const sent = await Promise.allSettled((data ?? []).map((row) => sendTelegramMessage(Number(row.telegram_id), text)));
+    const { data: active } = await admin.from("profiles").select("id").eq("is_active", true).in("id", (data ?? []).map((row) => row.user_id as string));
+    const allowed = new Set((active ?? []).map((p) => p.id as string));
+    const sent = await Promise.allSettled((data ?? []).filter((row) => allowed.has(row.user_id as string)).map((row) => sendTelegramMessage(Number(row.telegram_id), text)));
     return sent.filter((r) => r.status === "fulfilled").length;
   } catch (error) {
     console.error("[encyclopedia] admin xabari ketmadi:", error instanceof Error ? error.message : String(error));
@@ -126,12 +130,16 @@ export async function ensureApplicationCandidate(encyclopediaId: string, applica
   if (!promoted.ok) throw new Error(promoted.error ?? "Biografiya yaratilmadi");
 }
 
-/** "Ma'lumot kerak": anketa nomzod uchun qayta ochiladi va izoh formaning o'zida ko'rinadi. */
+/**
+ * "Ma'lumot kerak": anketa nomzod uchun qayta ochiladi va izoh formaning o'zida
+ * ko'rinadi. "promoted" — biografiya tayyor, lekin baza tasdiqni to'xtatgan holat
+ * (masalan, tug'ilgan yil voyaga yetmaganini ko'rsatdi, vasiy roziligi esa yo'q).
+ */
 export async function reopenOrgIntake(encyclopediaId: string, applicationId: string, note: string): Promise<void> {
   const admin = createSupabaseAdminClient();
   const { data } = await admin.from("encyclopedia_applications").select("intake_id, candidate_intakes(status, encyclopedia_id)").eq("id", applicationId).eq("encyclopedia_id", encyclopediaId).maybeSingle();
   const intake = data?.candidate_intakes as unknown as { status: string; encyclopedia_id: string } | null;
-  if (!data?.intake_id || intake?.encyclopedia_id !== encyclopediaId || !["submitted", "approved"].includes(intake.status)) return;
+  if (!data?.intake_id || intake?.encyclopedia_id !== encyclopediaId || !["submitted", "approved", "promoted"].includes(intake.status)) return;
   await admin.from("candidate_intake_ai_feedback").insert({ intake_id: data.intake_id, feedback_text: note, feedback_type: "clarification", is_visible_to_candidate: true, is_resolved: false, created_by_ai: false });
   await admin.from("candidate_intakes").update({ status: "needs_clarification" }).eq("id", data.intake_id);
 }

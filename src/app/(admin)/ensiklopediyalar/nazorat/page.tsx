@@ -9,6 +9,7 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback";
 import { countryName, ENCYCLOPEDIA_STATUS, type EncyclopediaStatus } from "@/lib/encyclopedia/config";
 import type { SearchParams } from "@/lib/encyclopedia/page-types";
 import { likeTerm, listTypes } from "@/lib/encyclopedia/platform-data";
+import { safeAssetUrl } from "@/lib/encyclopedia/theme";
 import { listRange, PAGE_SIZE, parseListParams } from "@/lib/list";
 import { formatNumber } from "@/lib/utils";
 import { formatTashkentDate } from "@/lib/tashkent-day";
@@ -36,7 +37,7 @@ export default async function EncyclopediaControlPage({ searchParams }: { search
   const { data, count, error } = await query;
 
   const columns: Column<Row>[] = [
-    { key: "name", header: "Ensiklopediya", render: (r) => <span className="flex items-center gap-3"><Avatar name={r.name} src={r.encyclopedia_branding?.logo} size={36} /><span className="min-w-0"><span className="block font-bold text-ink">{r.name}</span><span className="block text-xs text-ink-soft">{r.is_primary ? "liderlar.uz" : r.encyclopedia_domains.find((d) => d.is_primary)?.hostname ?? `liderlar.uz/e/${r.slug}`}</span></span></span> },
+    { key: "name", header: "Ensiklopediya", render: (r) => <span className="flex items-center gap-3"><Avatar name={r.name} src={safeAssetUrl(r.encyclopedia_branding?.logo)} size={36} /><span className="min-w-0"><span className="block font-bold text-ink">{r.name}</span><span className="block text-xs text-ink-soft">{r.is_primary ? "liderlar.uz" : r.encyclopedia_domains.find((d) => d.is_primary)?.hostname ?? `liderlar.uz/e/${r.slug}`}</span></span></span> },
     { key: "type", header: "Turi", render: (r) => r.encyclopedia_types?.name ?? "—" },
     { key: "place", header: "Joylashuv", desktopOnly: true, render: (r) => <span className="text-ink-soft">{[countryName(r.country_code), r.region].filter(Boolean).join(", ")}</span> },
     { key: "members", header: "A’zolar", render: (r) => <b className="text-ink">{formatNumber(r.encyclopedia_memberships[0]?.count ?? 0)}</b> },

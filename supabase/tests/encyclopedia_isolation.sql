@@ -237,6 +237,146 @@ select pg_temp.denied('sessiya bilan Telegram doirasi so‘ralmaydi', 'select * 
 select pg_temp.denied('sessiya bilan Telegram ulab bo‘lmaydi', 'select public.encyclopedia_link_telegram(repeat(''a'', 64), 1, null)');
 select pg_temp.as_service();
 
+-- ---------- Liderlar.uz dan olingan profil tashkilot saytida ham yo'qoladi ----------
+savepoint korik;
+select pg_temp.as_anon();
+select pg_temp.ok('nashrdagi profil ko‘rinadi', (select count(*) = 1 from ids, public.encyclopedia_public_members(a)) and (select public.encyclopedia_public_member(a, 'test-talaba-bitta') is not null from ids));
+select pg_temp.as_service();
+update public.candidates set status = 'archived' where slug = 'test-talaba-bitta';
+select pg_temp.as_anon();
+select pg_temp.ok('arxivlangan profil: ro‘yxat, sahifa, xarita va hisobda yo‘q', (select not exists (select 1 from public.encyclopedia_public_members(a)) and public.encyclopedia_public_member(a, 'test-talaba-bitta') is null
+  and public.encyclopedia_public_sitemap(a) -> 'members' = '[]'::jsonb and (public.encyclopedia_public_stats(a) ->> 'members')::int = 0 from ids));
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+create temp table a_member as select id from public.encyclopedia_memberships where encyclopedia_id = (select a from ids) and profile_id = 'a0000000-0000-4000-8000-0000000000cc';
+grant select on a_member to public;
+select public.encyclopedia_set_membership((select id from a_member), 'approved', false);
+select pg_temp.denied('arxivlangan profilni tashkilot qayta nashr qila olmaydi', 'select public.encyclopedia_set_membership((select id from a_member), ''approved'', true)');
+rollback to savepoint korik;
+
+-- ---------- Voyaga yetmaganlar: belgi katagi yetarli emas ----------
+select pg_temp.as_service();
+select pg_temp.ok('yosh qoidasi', public.encyclopedia_is_minor(current_date - 17 * 365, null) and not public.encyclopedia_is_minor((current_date - interval '18 years')::date, '2024')
+  and public.encyclopedia_is_minor(null, (extract(year from current_date)::int - 18) || '-yil') and not public.encyclopedia_is_minor(null, (extract(year from current_date)::int - 19)::text)
+  and not public.encyclopedia_is_minor(null, null) and not public.encyclopedia_is_minor(null, 'noma’lum'));
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('a0000000-0000-4000-8000-0000000000dd', 'yosh@test.invalid', now(), '{"full_name":"Yosh Arizachi"}');
+insert into public.candidates (id, slug, full_name, status, user_id, birth_year, birth_place, short_bio) values
+  ('c0000000-0000-4000-8000-000000000002', 'test-yosh', 'Yosh Arizachi', 'published', 'a0000000-0000-4000-8000-0000000000dd', (extract(year from current_date)::int - 15)::text, 'Maxfiy joy', 'Bio');
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000dd');
+select pg_temp.denied('yosh yashirilsa ariza qabul qilinmaydi', 'select public.encyclopedia_apply((select a from ids), ''{"consent":true}'')');
+create temp table young as select public.encyclopedia_apply(a, '{"consent":true,"is_minor":true,"guardian_name":"Ota Ona","guardian_phone":"+998901234567","guardian_consent":true}') id from ids;
+grant select on young to public;
+select pg_temp.as_service();
+update public.encyclopedia_applications set is_minor = false, guardian_consent_at = null where id = (select id from young);
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.denied('vasiy roziligisiz tasdiqlanmaydi', 'select public.encyclopedia_review_application((select id from young), ''approved'', null, true)');
+select pg_temp.as_service();
+update public.encyclopedia_applications set guardian_consent_at = now() where id = (select id from young);
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.encyclopedia_review_application((select id from young), 'approved', null, true);
+select pg_temp.as_anon();
+select pg_temp.ok('belgi bo‘lmasa ham tug‘ilgan yil va joy yashirin', (select p ->> 'birthYear' is null and p ->> 'birthPlace' is null and p ->> 'fullName' = 'Yosh Arizachi' from (select public.encyclopedia_public_member(a, 'test-yosh') p from ids) x));
+rollback to savepoint korik;
+
+-- ---------- Qaytarib olingan ariza ----------
+select pg_temp.as_service();
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('a0000000-0000-4000-8000-0000000000ee', 'qaytgan@test.invalid', now(), '{"full_name":"Fikri Qaytgan"}');
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000ee');
+create temp table gone as select public.encyclopedia_apply(a, '{"consent":true,"contact_phone":"+998901112233"}') id from ids;
+grant select on gone to public;
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.ok('tashkilot faqat o‘z a’zosi bilan mos kelishini biladi', (select public.encyclopedia_application_matches(id) = '{"already_member": true}'::jsonb from gone));
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.ok('platforma administratori global moslikni ko‘radi', (select (public.encyclopedia_application_matches(id) ->> 'count')::int = 1 from gone));
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000ee');
+select public.encyclopedia_withdraw_application((select id from gone));
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.denied('qaytarib olingan ariza qayta ochilmaydi', 'select public.encyclopedia_review_application((select id from gone), ''needs_info'', ''x'')');
+select pg_temp.denied('qaytarib olingan ariza rad etilmaydi', 'select public.encyclopedia_review_application((select id from gone), ''rejected'', ''x'')');
+select pg_temp.denied('qaytarib olingan ariza tasdiqlanmaydi', 'select public.encyclopedia_review_application((select id from gone), ''approved'')');
+select pg_temp.as_service();
+rollback to savepoint korik;
+
+-- ---------- Taklif: huquqi olingan admin qaytib kira olmaydi ----------
+select pg_temp.as_service();
+insert into public.encyclopedia_admins (encyclopedia_id, user_id, role_slug) select a, 'a0000000-0000-4000-8000-0000000000cc'::uuid, 'owner' from ids;
+create temp table adm as select id from public.encyclopedia_admins where user_id = 'a0000000-0000-4000-8000-0000000000cc';
+grant select on adm to public;
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000cc');
+select public.encyclopedia_invite_admin(a, 'person@test.invalid', 'editor', repeat('d', 64), now() + interval '1 day') from ids;
+select public.encyclopedia_invite_admin(a, 'owner-b@test.invalid', 'editor', repeat('e', 64), now() + interval '1 day') from ids;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+savepoint taklif;
+select public.encyclopedia_update_admin((select id from adm), 'owner', 'disabled');
+select pg_temp.as_service();
+select pg_temp.ok('to‘xtatilgan adminning ochiq takliflari bekor bo‘ladi', (select count(*) = 2 from public.encyclopedia_admin_invites where token_hash in (repeat('d', 64), repeat('e', 64)) and revoked_at is not null));
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000cc');
+select pg_temp.denied('to‘xtatilgan admin o‘z taklifi bilan qaytmaydi', 'select public.encyclopedia_accept_invite(repeat(''d'',64))');
+rollback to savepoint taklif;
+select public.encyclopedia_update_admin((select id from adm), 'editor', 'active');
+select pg_temp.as_service();
+select pg_temp.ok('darajasi tushirilganda teng roldagi taklif bekor', (select count(*) = 2 from public.encyclopedia_admin_invites where token_hash in (repeat('d', 64), repeat('e', 64)) and revoked_at is not null));
+rollback to savepoint taklif;
+select pg_temp.as_service();
+update public.encyclopedia_admins set status = 'disabled' where id = (select id from adm);
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000b');
+select pg_temp.denied('bergan odam faol bo‘lmasa taklif ishlamaydi', 'select public.encyclopedia_accept_invite(repeat(''e'',64))');
+rollback to savepoint taklif;
+select pg_temp.as_service();
+update public.profiles set is_active = false where id = 'a0000000-0000-4000-8000-0000000000cc';
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000b');
+select pg_temp.denied('bloklangan akkaunt bergan taklif ishlamaydi', 'select public.encyclopedia_accept_invite(repeat(''e'',64))');
+rollback to savepoint taklif;
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000b');
+select pg_temp.ok('haqiqiy taklif ishlaydi', public.encyclopedia_accept_invite(repeat('e', 64)) = 'test-univ-a');
+select pg_temp.as_user('a0000000-0000-4000-8000-0000000000cc');
+select pg_temp.ok('pastroq roldagi taklif amaldagi rolni tushirmaydi', public.encyclopedia_accept_invite(repeat('d', 64)) = 'test-univ-a');
+select pg_temp.as_service();
+select pg_temp.ok('ega roli o‘zgarmadi, muharrir qo‘shildi', (select count(*) = 1 from public.encyclopedia_admins where id = (select id from adm) and role_slug = 'owner' and status = 'active')
+  and (select count(*) = 1 from public.encyclopedia_admins where user_id = 'a0000000-0000-4000-8000-00000000000b' and encyclopedia_id = (select a from ids) and role_slug = 'editor'));
+rollback to savepoint korik;
+
+-- ---------- Shaxsni butunlay o'chirish tenant yozuvlariga tiqilib qolmaydi ----------
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+insert into public.encyclopedia_certificates (encyclopedia_id, membership_id, title, created_by) select a, m.id, 'Sinov guvohnomasi', auth.uid() from ids, public.encyclopedia_memberships m where m.encyclopedia_id = ids.a;
+insert into public.encyclopedia_point_entries (encyclopedia_id, membership_id, points, reason, created_by) select a, m.id, 5, 'sinov', auth.uid() from ids, public.encyclopedia_memberships m where m.encyclopedia_id = ids.a;
+select pg_temp.as_service();
+insert into public.encyclopedia_articles (encyclopedia_id, slug, title, membership_id, created_by) select a, 'azo-haqida', 'A’zo haqida', m.id, 'a0000000-0000-4000-8000-00000000000a' from ids, public.encyclopedia_memberships m where m.encyclopedia_id = ids.a;
+reset role;
+savepoint ochirish;
+delete from public.candidates where slug = 'test-talaba-bitta';
+select pg_temp.ok('nomzod o‘chsa a’zolik ketadi, ariza va maqola qoladi', not exists (select 1 from public.encyclopedia_memberships where candidate_id = 'c0000000-0000-4000-8000-000000000001')
+  and (select count(*) = 1 from public.encyclopedia_applications where id = (select app_a from apps) and membership_id is null) and (select membership_id is null from public.encyclopedia_articles where slug = 'azo-haqida'));
+rollback to savepoint ochirish;
+update public.encyclopedia_memberships set candidate_id = null, is_published = false where encyclopedia_id = (select a from ids);
+-- Ariza shu tranzaksiyada yaratilgan: Postgres bunday qatorda FK ni qayta tekshiradi. Haqiqiy hayotda bu bosqich kerak emas.
+update public.encyclopedia_applications set created_by = null where created_by = 'a0000000-0000-4000-8000-0000000000cc';
+delete from auth.users where id = 'a0000000-0000-4000-8000-0000000000cc';
+select pg_temp.ok('akkaunt o‘chsa biografiyasiz a’zolik ham ketadi', not exists (select 1 from public.encyclopedia_memberships where encyclopedia_id = (select a from ids)));
+delete from auth.users where id = 'a0000000-0000-4000-8000-00000000000a';
+select pg_temp.ok('admin akkaunti o‘chsa jurnal qoladi', exists (select 1 from public.encyclopedia_audit_logs where encyclopedia_id = (select a from ids) and actor_id is null));
+rollback to savepoint korik;
+select pg_temp.as_service();
+
+-- ---------- Nomzodning aloqa ma'lumoti ommaviy kalitga yopiq ----------
+select pg_temp.as_anon();
+select pg_temp.ok('ommaviy ustunlar anon uchun ochiq', (select count(*) = 1 from (select slug, full_name, avatar_url, birth_date from public.candidates where slug = 'test-talaba-bitta') x));
+do $$
+declare col text; r text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    foreach col in array array['phone', 'email', 'telegram_username', 'raw_content', 'unparsed_content', 'ai_raw_response'] loop
+      if has_column_privilege(r, 'public.candidates', col, 'select') then raise exception 'YIQILDI: % candidates.% ni o‘qiy oladi', r, col; end if;
+      raise notice 'ok - % candidates.% ni o‘qiy olmaydi', r, col;
+    end loop;
+  end loop;
+end $$;
+select pg_temp.denied('anon hamma ustunni so‘ray olmaydi', 'select * from public.candidates');
+select pg_temp.denied('anon telefon bo‘yicha qidira olmaydi', 'select id from public.candidates where phone = ''+998901112233''');
+select pg_temp.as_user('a0000000-0000-4000-8000-00000000000a');
+select pg_temp.denied('tashkilot admini telefonni o‘qiy olmaydi', 'select phone from public.candidates');
+select pg_temp.as_service();
+select pg_temp.ok('server kaliti o‘zgarmagan', (select count(*) = 1 from public.candidates where phone = '+998901112233'));
+
 -- ---------- To'xtatish va arxiv ma'lumotni o'chirmaydi ----------
 select public.encyclopedia_set_status(a, 'suspended', 'sinov', 'a0000000-0000-4000-8000-000000000001') from ids;
 select pg_temp.as_anon();

@@ -44,6 +44,20 @@ create index if not exists encyclopedia_memberships_points on public.encyclopedi
 create or replace trigger trg_encyclopedia_memberships_updated before update on public.encyclopedia_memberships
   for each row execute function public.set_updated_at();
 
+/*
+ * Akkaunt butunlay o'chirilsa, biografiyasi yo'q a'zolik ham ketadi: `profile_id`
+ * bo'shab qolsa qatorda shaxs qolmasdi va cheklov akkauntni o'chirishni to'xtatardi.
+ */
+create or replace function public.encyclopedia_profile_removed()
+returns trigger language plpgsql security definer set search_path = 'public' as $$
+begin
+  delete from encyclopedia_memberships where profile_id = old.id and candidate_id is null;
+  return old;
+end;
+$$;
+create or replace trigger trg_profiles_encyclopedia_removed before delete on public.profiles
+  for each row execute function public.encyclopedia_profile_removed();
+
 create table if not exists public.encyclopedia_applications (
   id uuid primary key default gen_random_uuid(),
   encyclopedia_id uuid not null references public.encyclopedias (id) on delete restrict,
@@ -128,7 +142,7 @@ create index if not exists encyclopedia_events_list on public.encyclopedia_event
 create table if not exists public.encyclopedia_certificates (
   id uuid primary key default gen_random_uuid(),
   encyclopedia_id uuid not null references public.encyclopedias (id) on delete restrict,
-  membership_id uuid not null references public.encyclopedia_memberships (id) on delete restrict,
+  membership_id uuid not null references public.encyclopedia_memberships (id) on delete cascade,
   code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)),
   title text not null check (char_length(btrim(title)) between 3 and 200),
   description text check (description is null or char_length(description) <= 1000),
@@ -187,7 +201,8 @@ create or replace trigger trg_encyclopedia_points_append_only before update of p
 create or replace function public.encyclopedia_same_tenant()
 returns trigger language plpgsql security definer set search_path = 'public' as $$
 begin
-  if new.membership_id is not null and not exists (
+  -- Faqat bog'lanish o'zgarganda: shaxs o'chirilayotganda FK `set null` lari ketma-ket keladi.
+  if new.membership_id is not null and (tg_op = 'INSERT' or new.membership_id is distinct from old.membership_id) and not exists (
     select 1 from encyclopedia_memberships m where m.id = new.membership_id and m.encyclopedia_id = new.encyclopedia_id
   ) then
     raise exception 'A’zolik boshqa ensiklopediyaga tegishli' using errcode = '42501';

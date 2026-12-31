@@ -15,7 +15,8 @@ export const metadata = { title: "Ariza" };
 /** Tasdiqlash anketadan biografiya tayyorlaydi (AI) — bu bir daqiqagacha cho'zilishi mumkin. */
 export const maxDuration = 300;
 
-interface Matches { count: number; has_account: boolean; already_member: boolean; public: { name: string; slug: string }[] }
+/** Global moslik (`count`, `public`) bazadan faqat platforma administratoriga keladi. */
+interface Matches { already_member: boolean; count?: number; public?: { name: string; slug: string }[] }
 
 export default async function ApplicationPage({ params }: SlugIdPage) {
   const { slug, id } = await params;
@@ -62,7 +63,7 @@ export default async function ApplicationPage({ params }: SlugIdPage) {
         </div>
         <aside className="space-y-4">
           {found?.already_member ? <Notice tone="amber">Bu odam shu ensiklopediyada allaqachon a’zo bo‘lishi mumkin: aloqa ma’lumoti mavjud a’zoniki bilan bir xil. Tasdiqlashdan oldin tekshiring.</Notice>
-            : found?.count ? <Notice tone="sky">Liderlar tizimida shu telefon yoki Telegram bilan {found.count} ta profil bor{found.public.length ? <>: {found.public.map((p, i) => <span key={p.slug}>{i ? ", " : ""}<a className="font-bold underline" href={`https://liderlar.uz/liderlar/${p.slug}`} target="_blank" rel="noopener noreferrer">{p.name}</a></span>)}</> : null}. Akkauntlar avtomatik birlashtirilmaydi: arizachi Liderlar kabinetidan o‘zi ariza bersa, mavjud profili ulanadi.</Notice> : null}
+            : found?.count ? <Notice tone="sky">Liderlar tizimida shu telefon yoki Telegram bilan {found.count} ta profil bor{found.public?.length ? <>: {found.public.map((p, i) => <span key={p.slug}>{i ? ", " : ""}<a className="font-bold underline" href={`https://liderlar.uz/liderlar/${p.slug}`} target="_blank" rel="noopener noreferrer">{p.name}</a></span>)}</> : null}. Akkauntlar avtomatik birlashtirilmaydi: arizachi Liderlar kabinetidan o‘zi ariza bersa, mavjud profili ulanadi.</Notice> : null}
           {open && ctx.can("applications.review") ? <ApplicationReview slug={ctx.org.slug} id={id} canPublish={ctx.can("members.publish")} /> : null}
           {["link_sent", "needs_info"].includes(status) && app.intake_id && ctx.can("applications.link") ? <Panelled title="Anketa havolasi"><p className="mb-4 text-sm leading-relaxed text-ink-soft">Havola yo‘qolgan yoki muddati tugagan bo‘lsa, yangisini bering. Kiritilgan javoblar saqlanadi.</p><ReissueApplicationLink slug={ctx.org.slug} id={id} /></Panelled> : null}
           {app.review_note ? <Panelled title="Qaror izohi"><p className="whitespace-pre-line text-sm leading-relaxed text-ink">{app.review_note as string}</p><p className="mt-2 text-xs text-ink-soft">{formatTashkent(app.reviewed_at as string | null)}</p></Panelled> : null}

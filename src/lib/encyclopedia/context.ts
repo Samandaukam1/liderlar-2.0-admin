@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EncyclopediaStatus } from "./config";
+import { safeAssetUrl } from "./theme";
 
 /**
  * TASHKILOT PANELI KONTEKSTI.
@@ -55,7 +56,7 @@ export const getOrgContext = cache(async (slug: string): Promise<OrgContext | nu
   const { data, error } = await db.rpc("encyclopedia_my_access", { p_slug: slug });
   if (error) throw new Error(`Tashkilot paneli ochilmadi: ${error.message}`);
   if (!data) return null;
-  const org = data as OrgAccess;
+  const org = { ...(data as OrgAccess), logo_url: safeAssetUrl((data as OrgAccess).logo_url) };
   return {
     userId: user.id,
     email: user.email ?? "",

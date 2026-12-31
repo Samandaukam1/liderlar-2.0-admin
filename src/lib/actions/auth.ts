@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { internalPath } from "@/lib/internal-path";
 import { isOrgAdmin } from "@/lib/encyclopedia/context";
 import { resolveInvite } from "@/lib/encyclopedia/public-links";
 
@@ -51,9 +52,8 @@ export async function signInAction(
     .eq("user_id", data.user.id)
     .limit(1);
 
-  const rawNext = formData.get("next");
   // Faqat shu saytdagi yo'l: "//boshqa.sayt" tashqariga olib chiqardi.
-  const next = typeof rawNext === "string" && /^\/(?![/\\])/.test(rawNext) ? rawNext : null;
+  const next = internalPath(formData.get("next"));
 
   if (!roleRows || roleRows.length === 0) {
     /*

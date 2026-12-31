@@ -298,6 +298,28 @@ begin
 end;
 $$;
 
+-- ---------- Shaxs qoidalari ----------
+
+/*
+ * Profil tashkilot saytida ko'rinishi mumkinmi. Liderlar.uz profili o'sha yerda
+ * nashrdan olinsa yoki arxivlansa, tashkilot saytlaridan ham shu zahoti yo'qoladi;
+ * tashkilotning O'ZI yaratgan profili esa Liderlar.uz da qoralama bo'lib turadi.
+ */
+create or replace function public.encyclopedia_candidate_visible(p_status text, p_deleted_at timestamptz, p_origin uuid)
+returns boolean language sql immutable as $$
+  select p_deleted_at is null and (p_status = 'published' or p_origin <> public.primary_encyclopedia_id())
+$$;
+
+/*
+ * Voyaga yetmaganlik faqat belgi katagiga ishonib qolmaydi. Aniq sana bo'lmasa
+ * va yil chegarada bo'lsa, odam voyaga yetmagan deb olinadi.
+ */
+create or replace function public.encyclopedia_is_minor(p_birth_date date, p_birth_year text)
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(case when p_birth_date is not null then p_birth_date > (current_date - interval '18 years')::date
+    else substring(p_birth_year from '(?:19|20)[0-9]{2}')::integer >= extract(year from current_date)::integer - 18 end, false)
+$$;
+
 -- ---------- Administratorlar ----------
 
 /* Aktyorning shu tashkilotdagi darajasi. Platforma super admini hammadan yuqori. */
@@ -343,7 +365,7 @@ $$;
 /* Taklifni faqat AYNAN o'sha email bilan kirgan odam qabul qiladi. */
 create or replace function public.encyclopedia_accept_invite(p_token_hash text)
 returns text language plpgsql security definer set search_path = 'public' as $$
-declare v_invite record; v_uid uuid := auth.uid(); v_email text; v_slug text;
+declare v_invite record; v_admin record; v_uid uuid := auth.uid(); v_email text; v_slug text; v_rank integer;
 begin
   if v_uid is null then raise exception 'Avval akkauntingizga kiring' using errcode = '42501'; end if;
   select lower(u.email) into v_email from auth.users u where u.id = v_uid and u.email_confirmed_at is not null;
@@ -360,9 +382,28 @@ begin
     if v_invite.accepted_by = v_uid then return v_slug; end if;
     raise exception 'Taklif allaqachon ishlatilgan' using errcode = '22023';
   end if;
-  insert into encyclopedia_admins (encyclopedia_id, user_id, role_slug, created_by)
-  values (v_invite.encyclopedia_id, v_uid, v_invite.role_slug, v_invite.created_by)
-  on conflict (encyclopedia_id, user_id) do update set role_slug = excluded.role_slug, status = 'active';
+  -- Taklif bergan odam HOZIR ham shu rolni bera oladimi: ruxsati olingan adminning eski taklifi ishlamaydi.
+  select rank into v_rank from encyclopedia_roles where slug = v_invite.role_slug;
+  if not exists (
+      select 1 from user_roles ur join roles r on r.id = ur.role_id join role_permissions rp on rp.role_slug = r.slug join profiles p on p.id = ur.user_id
+      where ur.user_id = v_invite.created_by and p.is_active and rp.permission in ('encyclopedias.manage', '*'))
+    and not exists (
+      select 1 from encyclopedia_admins a join encyclopedia_roles r on r.slug = a.role_slug join profiles p on p.id = a.user_id
+        join encyclopedia_role_permissions rp on rp.role_slug = a.role_slug and rp.permission_key = 'admins.manage'
+      where a.encyclopedia_id = v_invite.encyclopedia_id and a.user_id = v_invite.created_by and a.status = 'active' and p.is_active and r.rank > v_rank) then
+    raise exception 'Taklif bekor qilingan: uni bergan administratorda bu huquq qolmagan' using errcode = '22023';
+  end if;
+  select a.id, a.status, a.updated_at, r.rank into v_admin from encyclopedia_admins a join encyclopedia_roles r on r.slug = a.role_slug
+    where a.encyclopedia_id = v_invite.encyclopedia_id and a.user_id = v_uid for update of a;
+  if v_admin.status = 'disabled' and v_admin.updated_at > v_invite.created_at then
+    raise exception 'Bu taklif huquqingiz to‘xtatilishidan oldin berilgan. Yangi taklif so‘rang' using errcode = '22023';
+  end if;
+  -- Amaldagi yuqoriroq rol taklif bilan pasaymaydi.
+  if v_admin.status is distinct from 'active' or v_admin.rank < v_rank then
+    insert into encyclopedia_admins (encyclopedia_id, user_id, role_slug, created_by)
+    values (v_invite.encyclopedia_id, v_uid, v_invite.role_slug, v_invite.created_by)
+    on conflict (encyclopedia_id, user_id) do update set role_slug = excluded.role_slug, status = 'active';
+  end if;
   update encyclopedia_admin_invites set accepted_at = now(), accepted_by = v_uid where id = v_invite.id;
   perform encyclopedia_log(v_invite.encyclopedia_id, v_uid, 'admin.accept', 'admin', v_uid::text, jsonb_build_object('role', v_invite.role_slug));
   return v_slug;
@@ -385,6 +426,11 @@ begin
   end if;
   update encyclopedia_admins set role_slug = p_role, status = p_status,
     telegram_id = case when p_status = 'active' then telegram_id end where id = p_admin;
+  -- To'xtatilgan admin qaytib kiradigan yoki yangi darajasidan yuqori odam olib kiradigan taklif qolmaydi.
+  update encyclopedia_admin_invites i set revoked_at = now()
+  where i.encyclopedia_id = v_row.encyclopedia_id and i.accepted_at is null and i.revoked_at is null
+    and ((i.created_by = v_row.user_id and (p_status <> 'active' or (select r.rank from encyclopedia_roles r where r.slug = i.role_slug) >= v_new_rank))
+      or (p_status <> 'active' and i.email = (select lower(u.email) from auth.users u where u.id = v_row.user_id)));
   perform encyclopedia_log(v_row.encyclopedia_id, v_actor, 'admin.update', 'admin', v_row.user_id::text,
     jsonb_build_object('role_from', v_row.role_slug, 'role_to', p_role, 'status', p_status));
 end;
@@ -436,13 +482,16 @@ begin
     raise exception 'Bu ensiklopediya hozir ariza qabul qilmayapti' using errcode = '22023';
   end if;
   if coalesce((p_payload ->> 'consent')::boolean, false) is not true then raise exception 'Rozilik berilishi shart' using errcode = '22023'; end if;
+  -- Bitta akkaunt = bitta profil: nashr etilgani, keyin eng eskisi.
+  select id, full_name, birth_date, birth_year into v_candidate from candidates where user_id = v_uid and deleted_at is null
+    order by (status = 'published') desc, created_at limit 1;
   v_minor := coalesce((p_payload ->> 'is_minor')::boolean, false);
+  if not v_minor and encyclopedia_is_minor(v_candidate.birth_date, v_candidate.birth_year) then
+    raise exception 'Profilingizdagi tug‘ilgan yilga ko‘ra siz 18 yoshga to‘lmagansiz. “Men 18 yoshga to‘lmaganman” katagini belgilab, ota-ona yoki vasiy ma’lumotini kiriting' using errcode = '22023';
+  end if;
   if v_minor and (nullif(btrim(p_payload ->> 'guardian_name'), '') is null or coalesce((p_payload ->> 'guardian_consent')::boolean, false) is not true) then
     raise exception 'Voyaga yetmagan arizachi uchun ota-ona yoki vasiy roziligi shart' using errcode = '22023';
   end if;
-  -- Bitta akkaunt = bitta profil: nashr etilgani, keyin eng eskisi.
-  select id, full_name into v_candidate from candidates where user_id = v_uid and deleted_at is null
-    order by (status = 'published') desc, created_at limit 1;
   select * into v_member from encyclopedia_memberships where encyclopedia_id = p_encyclopedia
     and (profile_id = v_uid or (v_candidate.id is not null and candidate_id = v_candidate.id)) limit 1;
   if v_member.status in ('approved', 'suspended') then raise exception 'Siz allaqachon a’zosiz' using errcode = '23505'; end if;
@@ -514,7 +563,7 @@ create or replace function public.encyclopedia_review_application(
   p_application uuid, p_decision text, p_note text default null, p_publish boolean default false, p_actor uuid default null)
 returns jsonb language plpgsql security definer set search_path = 'public' as $$
 declare
-  v_actor uuid := encyclopedia_actor(p_actor); v_app record; v_enc record; v_candidate uuid; v_profile uuid; v_member uuid; v_created boolean := false;
+  v_actor uuid := encyclopedia_actor(p_actor); v_app record; v_enc record; v_person record; v_candidate uuid; v_profile uuid; v_member uuid; v_created boolean := false;
 begin
   select * into v_app from encyclopedia_applications where id = p_application for update;
   if v_app.id is null then raise exception 'Ariza topilmadi' using errcode = 'P0002'; end if;
@@ -523,6 +572,8 @@ begin
 
   if p_decision in ('rejected', 'needs_info') then
     if v_app.status = 'approved' then raise exception 'Tasdiqlangan arizani rad etib bo‘lmaydi — a’zolik holatini o‘zgartiring' using errcode = '22023'; end if;
+    -- Arizachi qaytarib olgan ariza qayta ochilmaydi: u roziligini ham qaytarib olgan.
+    if v_app.status not in ('submitted', 'needs_info', 'rejected') then raise exception 'Bu ariza yuborilmagan yoki arizachi uni qaytarib olgan' using errcode = '22023'; end if;
     update encyclopedia_applications set status = p_decision, review_note = nullif(btrim(p_note), ''), reviewed_by = v_actor, reviewed_at = now() where id = v_app.id;
     perform encyclopedia_log(v_app.encyclopedia_id, v_actor, 'application.' || p_decision, 'application', v_app.id::text);
     return jsonb_build_object('ok', true, 'status', p_decision);
@@ -535,7 +586,6 @@ begin
   if v_enc.status <> 'active' then raise exception 'Ensiklopediya faol emas' using errcode = '22023'; end if;
   if v_app.status not in ('submitted', 'needs_info') then raise exception 'Bu holatdagi arizani tasdiqlab bo‘lmaydi' using errcode = '22023'; end if;
   if v_app.consent_at is null then raise exception 'Arizachi roziligi yo‘q' using errcode = '22023'; end if;
-  if v_app.is_minor and v_app.guardian_consent_at is null then raise exception 'Ota-ona yoki vasiy roziligi yo‘q' using errcode = '22023'; end if;
   if p_publish then perform encyclopedia_require(v_app.encyclopedia_id, 'members.publish'); end if;
 
   v_candidate := coalesce(v_app.candidate_id, (select i.candidate_id from candidate_intakes i where i.id = v_app.intake_id and i.encyclopedia_id = v_app.encyclopedia_id));
@@ -543,7 +593,14 @@ begin
   if v_candidate is null and v_profile is null then
     raise exception 'Avval nomzod anketasi to‘ldirilib, profil yaratilishi kerak' using errcode = '22023';
   end if;
-  if v_profile is null then select p.id into v_profile from candidates c join profiles p on p.id = c.user_id where c.id = v_candidate; end if;
+  select c.* into v_person from candidates c where c.id = v_candidate;
+  if v_app.guardian_consent_at is null and (v_app.is_minor or encyclopedia_is_minor(v_person.birth_date, v_person.birth_year)) then
+    raise exception 'Arizachi 18 yoshga to‘lmagan, ota-ona yoki vasiy roziligi esa yo‘q. “Ma’lumot so‘rash” orqali rozilikni so‘rang' using errcode = '22023';
+  end if;
+  if p_publish and v_candidate is not null and not encyclopedia_candidate_visible(v_person.status, v_person.deleted_at, v_person.origin_encyclopedia_id) then
+    raise exception 'Bu profil Liderlar.uz da nashr qilinmagan. Arizani nashrsiz tasdiqlang' using errcode = '22023';
+  end if;
+  if v_profile is null then select p.id into v_profile from profiles p where p.id = v_person.user_id; end if;
 
   select id into v_member from encyclopedia_memberships where encyclopedia_id = v_app.encyclopedia_id
     and ((v_candidate is not null and candidate_id = v_candidate) or (v_profile is not null and profile_id = v_profile))
@@ -584,6 +641,10 @@ begin
   end if;
   if p_publish and p_status <> 'approved' then raise exception 'Faqat tasdiqlangan a’zo nashr qilinadi' using errcode = '22023'; end if;
   if p_publish and v_row.candidate_id is null then raise exception 'A’zoning biografik profili yo‘q' using errcode = '22023'; end if;
+  if p_publish and not v_row.is_published and not exists (select 1 from candidates c where c.id = v_row.candidate_id
+      and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id)) then
+    raise exception 'Bu profil Liderlar.uz da nashr qilinmagan, shuning uchun hozir ko‘rsatib bo‘lmaydi' using errcode = '22023';
+  end if;
   update encyclopedia_memberships set status = p_status, is_published = p_publish,
     published_at = case when p_publish then coalesce(published_at, now()) else published_at end,
     status_reason = nullif(btrim(p_reason), ''),
@@ -596,28 +657,29 @@ end;
 $$;
 
 /*
- * Tekshiruvchiga OGOHLANTIRISH: shu telefon/telegram bilan global profil bormi.
- * Hech narsa birlashtirilmaydi va shaxsiy ma'lumot ochilmaydi — faqat
- * Liderlar.uz da allaqachon ommaviy bo'lgan ism va slug.
+ * Tekshiruvchiga OGOHLANTIRISH: shu telefon/telegram bilan profil bormi.
+ * Hech narsa birlashtirilmaydi. Tashkilot faqat O'Z a'zolari haqida biladi:
+ * aks holda ariza raqamini yozib, begona odamlarni telefon bo'yicha qidirish
+ * mumkin bo'lardi. Global natija — faqat platforma administratoriga.
  */
 create or replace function public.encyclopedia_application_matches(p_application uuid)
 returns jsonb language plpgsql stable security definer set search_path = 'public' as $$
-declare v_app record; v_digits text; v_tg text; v_res jsonb;
+declare v_app record; v_digits text; v_tg text; v_ids uuid[]; v_res jsonb;
 begin
   select a.encyclopedia_id, a.candidate_id, coalesce(i.phone_e164, a.contact_phone) phone, coalesce(i.telegram_username, a.contact_telegram) tg, i.candidate_id intake_candidate
   into v_app from encyclopedia_applications a left join candidate_intakes i on i.id = a.intake_id and i.encyclopedia_id = a.encyclopedia_id where a.id = p_application;
   perform encyclopedia_require(v_app.encyclopedia_id, 'applications.review');
   v_digits := right(regexp_replace(coalesce(v_app.phone, ''), '\D', '', 'g'), 9);
   v_tg := lower(ltrim(btrim(coalesce(v_app.tg, '')), '@'));
-  select jsonb_build_object('count', count(*), 'has_account', coalesce(bool_or(c.user_id is not null), false),
-    'already_member', coalesce(bool_or(exists (select 1 from encyclopedia_memberships m where m.candidate_id = c.id and m.encyclopedia_id = v_app.encyclopedia_id)), false),
+  select coalesce(array_agg(c.id), '{}') into v_ids from candidates c where c.deleted_at is null
+    and c.id is distinct from v_app.candidate_id and c.id is distinct from v_app.intake_candidate
+    and ((char_length(v_digits) = 9 and right(regexp_replace(coalesce(c.phone, ''), '\D', '', 'g'), 9) = v_digits)
+      or (v_tg <> '' and lower(ltrim(btrim(coalesce(c.telegram_username, '')), '@')) = v_tg));
+  v_res := jsonb_build_object('already_member', exists (select 1 from encyclopedia_memberships m where m.encyclopedia_id = v_app.encyclopedia_id and m.candidate_id = any (v_ids)));
+  if auth.role() is distinct from 'service_role' and not has_permission('encyclopedias.manage') then return v_res; end if;
+  return v_res || (select jsonb_build_object('count', count(*), 'has_account', coalesce(bool_or(c.user_id is not null), false),
     'public', coalesce(jsonb_agg(jsonb_build_object('name', c.full_name, 'slug', c.slug)) filter (where c.status = 'published'), '[]'::jsonb))
-  into v_res
-  from (select * from candidates c0 where c0.deleted_at is null
-      and c0.id is distinct from v_app.candidate_id and c0.id is distinct from v_app.intake_candidate
-      and ((char_length(v_digits) = 9 and right(regexp_replace(coalesce(c0.phone, ''), '\D', '', 'g'), 9) = v_digits)
-        or (v_tg <> '' and lower(ltrim(btrim(coalesce(c0.telegram_username, '')), '@')) = v_tg)) limit 5) c;
-  return v_res;
+    from (select * from candidates x where x.id = any (v_ids) order by x.created_at limit 5) c);
 end;
 $$;
 
@@ -751,7 +813,8 @@ returns jsonb language sql stable security definer set search_path = 'public' as
         'position_title', m.position_title, 'faculty', m.faculty, 'course', m.course, 'study_group', m.study_group, 'org_bio', m.org_bio,
         'achievements', m.achievements, 'points', m.points,
         'rank', case when m.is_published and not e.is_primary and encyclopedia_module_on(e.id, 'rankings') then
-          (select count(*) + 1 from encyclopedia_memberships x where x.encyclopedia_id = m.encyclopedia_id and x.is_published and x.points > m.points) end,
+          (select count(*) + 1 from encyclopedia_memberships x join candidates xc on xc.id = x.candidate_id and encyclopedia_candidate_visible(xc.status, xc.deleted_at, xc.origin_encyclopedia_id)
+            where x.encyclopedia_id = m.encyclopedia_id and x.is_published and x.points > m.points) end,
         'member_slug', c.slug, 'encyclopedia', jsonb_build_object('id', e.id, 'slug', e.slug, 'name', e.name, 'short_name', e.short_name, 'is_primary', e.is_primary,
           'status', e.status, 'logo_url', b.published #>> '{identity,logoUrl}', 'host', d.hostname)) order by e.is_primary desc, m.joined_at desc nulls last)
       from encyclopedia_memberships m join encyclopedias e on e.id = m.encyclopedia_id and e.status <> 'archived'
@@ -807,7 +870,7 @@ begin
   return query
   select c.slug, c.full_name, c.avatar_url, coalesce(c.description_items[1], left(c.short_bio, 160)), m.position_title, m.faculty, m.course,
     case when v_ranked then m.points end, case when v_ranked then rank() over (order by m.points desc) end, count(*) over ()
-  from encyclopedia_memberships m join candidates c on c.id = m.candidate_id and c.deleted_at is null
+  from encyclopedia_memberships m join candidates c on c.id = m.candidate_id and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id)
   where m.encyclopedia_id = p_encyclopedia and m.is_published
     and (v_like = '%%' or c.full_name ilike v_like or m.faculty ilike v_like or m.position_title ilike v_like)
   order by case when p_sort = 'points' then m.points end desc nulls last, case when p_sort = 'name' then c.full_name end, m.published_at desc nulls last, m.id
@@ -820,11 +883,11 @@ returns jsonb language plpgsql stable security definer set search_path = 'public
 declare v_m record; v_c record; v_minor boolean;
 begin
   if not encyclopedia_open(p_encyclopedia, 'biographies') then return null; end if;
-  select * into v_c from candidates where slug = p_slug and deleted_at is null;
+  select * into v_c from candidates c where c.slug = p_slug and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id);
   if v_c.id is null then return null; end if;
   select * into v_m from encyclopedia_memberships where encyclopedia_id = p_encyclopedia and candidate_id = v_c.id and is_published;
   if v_m.id is null then return null; end if;
-  v_minor := exists (select 1 from encyclopedia_applications a where a.membership_id = v_m.id and a.is_minor);
+  v_minor := encyclopedia_is_minor(v_c.birth_date, v_c.birth_year) or exists (select 1 from encyclopedia_applications a where a.membership_id = v_m.id and a.is_minor);
   return jsonb_build_object('slug', v_c.slug, 'fullName', v_c.full_name, 'avatarUrl', v_c.avatar_url, 'shortBio', v_c.short_bio, 'highlights', v_c.description_items,
     'birthYear', case when not v_minor then substring(v_c.birth_year from '\d{4}') end, 'birthPlace', case when not v_minor then v_c.birth_place end,
     'currentLocation', case when not v_minor then v_c.current_location end, 'education', v_c.education_summary, 'field', v_c.activity_field, 'languages', v_c.languages,
@@ -866,7 +929,7 @@ $$;
 create or replace function public.encyclopedia_public_certificate(p_encyclopedia uuid, p_code text)
 returns jsonb language sql stable security definer set search_path = 'public' as $$
   select jsonb_build_object('code', x.code, 'title', x.title, 'description', x.description, 'issuedOn', x.issued_on, 'status', x.status,
-    'holder', coalesce(c.full_name, p.full_name), 'holderSlug', case when m.is_published then c.slug end)
+    'holder', coalesce(c.full_name, p.full_name), 'holderSlug', case when m.is_published and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id) then c.slug end)
   from encyclopedia_certificates x join encyclopedia_memberships m on m.id = x.membership_id
   left join candidates c on c.id = m.candidate_id left join profiles p on p.id = m.profile_id
   where x.encyclopedia_id = p_encyclopedia and x.code = upper(btrim(p_code)) and encyclopedia_open(p_encyclopedia, 'certificates')
@@ -874,9 +937,11 @@ $$;
 
 create or replace function public.encyclopedia_public_stats(p_encyclopedia uuid)
 returns jsonb language sql stable security definer set search_path = 'public' as $$
+  with shown as (select m.faculty from encyclopedia_memberships m join candidates c on c.id = m.candidate_id and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id)
+    where m.encyclopedia_id = p_encyclopedia and m.is_published)
   select case when encyclopedia_open(p_encyclopedia, 'statistics') then jsonb_build_object(
-    'members', (select count(*) from encyclopedia_memberships where encyclopedia_id = p_encyclopedia and is_published),
-    'faculties', (select count(distinct faculty) from encyclopedia_memberships where encyclopedia_id = p_encyclopedia and is_published and faculty is not null),
+    'members', (select count(*) from shown),
+    'faculties', (select count(distinct faculty) from shown),
     'articles', case when encyclopedia_open(p_encyclopedia, 'articles') then (select count(*) from encyclopedia_articles where encyclopedia_id = p_encyclopedia and status = 'published') end,
     'events', case when encyclopedia_open(p_encyclopedia, 'events') then (select count(*) from encyclopedia_events where encyclopedia_id = p_encyclopedia and status = 'published') end) end
 $$;
@@ -885,7 +950,7 @@ create or replace function public.encyclopedia_public_sitemap(p_encyclopedia uui
 returns jsonb language sql stable security definer set search_path = 'public' as $$
   select jsonb_build_object(
     'members', case when encyclopedia_open(p_encyclopedia, 'biographies') then coalesce((select jsonb_agg(jsonb_build_object('slug', x.slug, 'at', x.updated_at)) from (
-      select c.slug, c.updated_at from encyclopedia_memberships m join candidates c on c.id = m.candidate_id and c.deleted_at is null
+      select c.slug, c.updated_at from encyclopedia_memberships m join candidates c on c.id = m.candidate_id and encyclopedia_candidate_visible(c.status, c.deleted_at, c.origin_encyclopedia_id)
       where m.encyclopedia_id = p_encyclopedia and m.is_published order by m.published_at desc limit 10000) x), '[]'::jsonb) else '[]'::jsonb end,
     'articles', case when encyclopedia_open(p_encyclopedia, 'articles') then coalesce((select jsonb_agg(jsonb_build_object('slug', x.slug, 'at', x.updated_at)) from (
       select a.slug, a.updated_at from encyclopedia_articles a where a.encyclopedia_id = p_encyclopedia and a.status = 'published' order by a.published_at desc limit 5000) x), '[]'::jsonb) else '[]'::jsonb end)
@@ -921,6 +986,9 @@ revoke all on function public.encyclopedia_append_only() from public, anon, auth
 revoke all on function public.encyclopedia_application_matches(uuid) from public, anon, authenticated;
 revoke all on function public.encyclopedia_apply(uuid,jsonb) from public, anon, authenticated;
 revoke all on function public.encyclopedia_backfill_primary(boolean) from public, anon, authenticated;
+revoke all on function public.encyclopedia_candidate_visible(text,timestamp with time zone,uuid) from public, anon, authenticated;
+revoke all on function public.encyclopedia_is_minor(date,text) from public, anon, authenticated;
+revoke all on function public.encyclopedia_profile_removed() from public, anon, authenticated;
 revoke all on function public.encyclopedia_can(uuid,text) from public, anon, authenticated;
 revoke all on function public.encyclopedia_content_stamp() from public, anon, authenticated;
 revoke all on function public.encyclopedia_create(jsonb,uuid) from public, anon, authenticated;
@@ -977,6 +1045,9 @@ grant execute on function public.encyclopedia_append_only() to service_role;
 grant execute on function public.encyclopedia_application_matches(uuid) to service_role;
 grant execute on function public.encyclopedia_apply(uuid,jsonb) to service_role;
 grant execute on function public.encyclopedia_backfill_primary(boolean) to service_role;
+grant execute on function public.encyclopedia_candidate_visible(text,timestamp with time zone,uuid) to service_role;
+grant execute on function public.encyclopedia_is_minor(date,text) to service_role;
+grant execute on function public.encyclopedia_profile_removed() to service_role;
 grant execute on function public.encyclopedia_can(uuid,text) to service_role;
 grant execute on function public.encyclopedia_content_stamp() to service_role;
 grant execute on function public.encyclopedia_create(jsonb,uuid) to service_role;
